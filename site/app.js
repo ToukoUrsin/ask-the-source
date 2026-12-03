@@ -290,7 +290,7 @@ export async function recordVerdict({ citation, reference }) {
   try { src = await sourceText(r); } catch { src = ""; }
   const d = decide(ans, src);
   const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
-    reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || "your model", at: new Date().toISOString(), recorded: false };
+    reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
   App.results.set(App.key(c.n, rid), res);
   renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
   return { ok: true, label: LABELS[d.label].name, reason: d.reason, quote: d.quoteOk ? res.quote : "", paper: r.title, agent_said: ans.verdict || "no clear verdict" };
