@@ -44,10 +44,21 @@ export async function lookup(input, { signal } = {}) {
   };
 }
 
+// The same JATS full text from NCBI PMC, used when Europe PMC is slow or down.
+const NCBI = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&retmode=xml&id=";
+
 export async function fullTextXML(pmcid, { signal } = {}) {
-  const r = await fetchRetry(API + pmcid + "/fullTextXML", signal);
-  if (!r.ok) throw new Error("No open full text for " + pmcid + " (Europe PMC " + r.status + ")");
-  return r.text();
+  let status = 0;
+  try {
+    const t = AbortSignal.timeout(10000);
+    const r = await fetch(API + pmcid + "/fullTextXML", { signal: signal ? AbortSignal.any([signal, t]) : t });
+    if (r.ok) return r.text();
+    status = r.status;
+  } catch (e) { if (signal?.aborted) throw e; }
+  const r = await fetchRetry(NCBI + String(pmcid).replace(/^PMC/i, ""), signal);
+  const xml = r.ok ? await r.text() : "";
+  if (/<body>/.test(xml)) return xml;
+  throw new Error("No open full text for " + pmcid + " (Europe PMC " + (status || "timeout") + ", NCBI " + r.status + ")");
 }
 
 /** Europe PMC's own matched reference list for a paper, by PMID: [{order, pmid, title, year}]. */

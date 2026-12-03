@@ -47,7 +47,7 @@ export function meta(xml) {
 /** The reference list: id -> {label, title, authors, year, pmid, doi, pmcid, text}. */
 export function references(xml) {
   const refs = {}; let order = 0;
-  for (const m of xml.matchAll(/<ref\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/ref>/g)) {
+  for (const m of xml.matchAll(/<ref\s[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/ref>/g)) {
     const body = m[2]; const r = { id: m[1], order: ++order };
     for (const p of body.matchAll(/<pub-id[^>]*pub-id-type="([^"]+)"[^>]*>([^<]+)<\/pub-id>/g)) r[p[1] === "pmc" ? "pmcid" : p[1]] = p[2].trim();
     r.label = strip(first(body, /<label>([\s\S]*?)<\/label>/));
@@ -71,7 +71,7 @@ export function body(xml) {
   const abs = first(xml, /<abstract(?![^>]*abstract-type="(?:graphical|teaser)")[^>]*>([\s\S]*?)<\/abstract>/);
   const bod = first(xml, /<body>([\s\S]*?)<\/body>/);
   const sections = []; const citations = [];
-  const order = [...xml.matchAll(/<ref\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+  const order = [...xml.matchAll(/<ref\s[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
   const add = (name, html) => {
     html = html.replace(DROP, " ");
     let sec = null; let current = name;
@@ -81,9 +81,11 @@ export function body(xml) {
       const mark = (attrs, label) => {
         if (!/ref-type="bibr"/.test(attrs)) return label || "";
         const rid = (attrs.match(/\brid="([^"]+)"/) || [])[1] || "";
-        const l = strip(label);
+        const l0 = strip(label);
+        // A superscript label (<xref><sup>1</sup></xref>) gets brackets, so it does not read as part of the word.
+        const l = /<sup\b/i.test(label) && l0 ? "[" + l0 + "]" : l0;
         // One xref whose label is a range ("1-9") names the whole run of references.
-        const rg = l.match(/^(\d+)\s*[–—-]\s*(\d+)$/);
+        const rg = l0.match(/^(\d+)\s*[–—-]\s*(\d+)$/);
         const p = order.indexOf(rid);
         if (rg && !/\s/.test(rid) && p >= 0 && +rg[2] > +rg[1] && +rg[2] - +rg[1] <= 30) {
           return order.slice(p, p + (+rg[2] - +rg[1]) + 1).map((r, k) => "⟦" + r + "|" + (k === 0 ? l : "") + "⟧").join("");
@@ -100,7 +102,10 @@ export function body(xml) {
         })
         // Superscript citations (Vancouver style) get brackets, so "90.4%18" reads "90.4%[18]".
         .replace(/<sup>((?:\s*⟦[^⟧]*⟧\s*[,;–—-]?\s*)+)<\/sup>/g, "[$1]");
-      const text = decode(marked.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+      const text = decode(marked.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim()
+        // A citation after the full stop ("response.1 Next") belongs to the sentence before it: move it inside.
+        .replace(/([.!?])((?:\s*\[?\s*⟦[^⟧]*⟧[\s,;–—-]*\]?)+)(?=\s+[A-Z(“"]|$)/g, (_, p, cites) => " " + cites.trim() + p)
+        .replace(/\s+([.!?])/g, "$1").replace(/ {2,}/g, " ");
       if (!text) continue;
       if (!sec) { sec = { name: current, paragraphs: [] }; sections.push(sec); }
       const sents = [];
