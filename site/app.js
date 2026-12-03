@@ -99,7 +99,7 @@ function renderHead() {
     const bad = c.not_found + c.contradicted;
     h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are fully backed by a paper they cite. " + c.partial + " more only in part." +
       (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not backed.</span>" : "") +
-      '<span class="sub">' + c.supported + " fully · " + c.partial + " in part · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " more can't be checked" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
+      '<span class="sub">' + [[c.supported, "fully"], [c.partial, "in part"], [c.not_found, "not in the source"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>";
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
       '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>";
@@ -107,7 +107,7 @@ function renderHead() {
   for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
   $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
-    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." : "";
+    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." + (run.basis_rule ? " Where only an abstract was open and it did not state the claim, the mark is grey (can't check), not orange." : "") : "";
 }
 
 function renderStrip() {
