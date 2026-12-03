@@ -1,6 +1,12 @@
 # The official nginx image fills in ${RELAY_TOKEN} (a Fly secret) when it starts.
 limit_req_zone $binary_remote_addr zone=llm:10m rate=30r/m;
 limit_req_zone $server_name zone=llm_all:1m rate=120r/m;
+# Pages allowed to use the paid model route: this checker and its paper-agent site.
+map $http_origin $llm_origin_ok {
+  default 0;
+  "https://hk-cognizant-agenticweb.fly.dev" 1;
+  "https://ask-the-source-papers.netlify.app" 1;
+}
 
 server {
   listen 8080;
@@ -16,9 +22,16 @@ server {
   location /data/ { add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
 
   # The publisher-funded model router (agent-manifest.json llm_router.publisher_funded):
-  # only this page may use it, a few calls a minute per visitor, behind a hard spending cap upstream.
+  # only this page and its paper agents may use it, a few calls a minute per visitor, behind a hard spending cap upstream.
   location = /llm/chat/completions {
-    if ($http_origin != "https://hk-cognizant-agenticweb.fly.dev") { return 403; }
+    if ($llm_origin_ok = 0) { return 403; }
+    if ($request_method = OPTIONS) {
+      add_header Access-Control-Allow-Origin "*" always;
+      add_header Access-Control-Allow-Methods "POST, OPTIONS" always;
+      add_header Access-Control-Allow-Headers "content-type, authorization" always;
+      add_header Access-Control-Max-Age 600 always;
+      return 204;
+    }
     if ($request_method != POST) { return 405; }
     limit_req zone=llm burst=20 nodelay;
     limit_req zone=llm_all burst=40 nodelay;

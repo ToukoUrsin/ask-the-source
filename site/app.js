@@ -83,12 +83,15 @@ function renderHead() {
   const checked = c.supported + c.partial + c.not_found + c.contradicted;
   const h = $("#headline");
   if (checked) {
-    h.innerHTML = '<span class="big">' + (c.not_found + c.contradicted) + " of " + checked + "</span> checked citing sentences: no cited paper states any part of it." +
-      '<span class="sub">' + c.supported + " supported · " + c.partial + " partly · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " can't be checked (no open text)" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
+    const bad = c.not_found + c.contradicted;
+    h.innerHTML = '<span class="big">' + (c.supported + c.partial) + " of " + checked + "</span> checked citing sentences are backed by a paper they cite, fully or in part." +
+      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not.</span>" : "") +
+      '<span class="sub">' + c.supported + " fully · " + c.partial + " in part · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " more cite papers with no open text" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
       '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>";
   }
+  for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
   $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
     run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." : "";
@@ -104,12 +107,13 @@ function renderStrip() {
 
 function renderReader() {
   const el = $("#reader");
-  el.innerHTML = App.paper.sections.map((s) => '<section class="sec"><h3>' + esc(s.name) + "</h3>" + s.paragraphs.map((p) => "<p>" + p.map((x) => {
+  // Sections with no citations (usually the abstract) start folded, so the first screen shows checked sentences.
+  el.innerHTML = App.paper.sections.map((s) => (!s.paragraphs.length || s.paragraphs.some((p) => p.some((x) => x.n)) ? '<section class="sec"><h3>' + esc(s.name) + "</h3>" : '<details class="sec"><summary><h3>' + esc(s.name) + "</h3></summary>") + s.paragraphs.map((p) => "<p>" + p.map((x) => {
     if (!x.n) return esc(x.text) + " ";
     const c = App.paper.citations[x.n - 1];
     const st = sentenceStatus(c);
     return '<mark class="cite s-' + st + (x.n === App.selected ? " on" : "") + '" data-n="' + x.n + '" tabindex="0" role="button" aria-label="Citation ' + x.n + ", " + esc(LABELS[st].name) + '">' + esc(x.text) + "</mark> ";
-  }).join("") + "</p>").join("") + "</section>").join("");
+  }).join("") + "</p>").join("") + (!s.paragraphs.length || s.paragraphs.some((p) => p.some((x) => x.n)) ? "</section>" : "</details>")).join("");
 }
 
 function refLine(r) {

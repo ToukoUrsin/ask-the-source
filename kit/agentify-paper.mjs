@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Agentify a paper: publish an agent site for any open-access paper, ready for GitHub Pages or any static host.
 //
-//   node kit/agentify-paper.mjs <PMCID|PMID|DOI>... --out site [--url https://you.github.io/papers/]
+//   node kit/agentify-paper.mjs <PMCID|PMID|DOI>... --out site [--url https://you.github.io/papers/] [--llm https://your.site/llm]
 //
 // For each paper it writes <out>/<PMCID>/ with the paper's text (text.json), a page, agent-manifest.json,
 // paper.network.json and the action bridge, so other sites' agents can ask the paper whether it supports a claim.
@@ -22,6 +22,9 @@ const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); if (i < 0) return dflt; const v = args[i + 1]; args.splice(i, 2); return v; };
 const OUT = path.resolve(opt("--out", "site"));
 const URL_BASE = opt("--url", "");
+// --llm <url>: a model route the publisher pays for (spec llm_router.publisher_funded), so visitors need no key.
+const LLM = opt("--llm", "");
+const OTARI = "https://api.otari.ai/api/v1";
 const ids = args.filter((a) => !a.startsWith("--"));
 if (!ids.length && !fs.existsSync(path.join(OUT, "index.json"))) { console.error("usage: agentify-paper.mjs <PMCID|PMID|DOI>... --out <dir> [--url <public url of out>]"); process.exit(1); }
 
@@ -48,7 +51,7 @@ function manifest({ name, front, description, samples, module }) {
   return {
     brand: description.brand,
     networks: [{ name, front_man: front, hocon: "./" + name + ".network.json", description: description.text, tags: ["agentified-website", "paper-agent"], sample_queries: samples }],
-    llm_router: { base_url: "https://api.otari.ai/api/v1", mock: false, byok_router: "https://api.otari.ai/api/v1" },
+    llm_router: LLM ? { base_url: LLM, publisher_funded: true, mock: false, byok_router: OTARI, note: "The publisher pays for a small model, rate-limited per visitor. Use your own key in Developer settings for more." } : { base_url: OTARI, mock: false, byok_router: OTARI },
     allowed_peers: [],
     peer_policy: { mode: "closed", deny_origins: [], note: "Calls no other sites. Any site may ask this paper's agent; it answers only from the paper's own text." },
     agent_mcp: { protocol: "nsdeploy-agent-mcp/v1", network: name, front_man: front, available: false, reason: "This is a static bundle; a public MCP facade requires an application host." },
@@ -96,7 +99,7 @@ function page({ title, eyebrow, byline, lead, facts, note }) {
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     "<title>" + esc(title) + " · paper agent</title>\n" +
     '<meta name="description" content="' + esc(lead) + '">\n<link rel="stylesheet" href="../lib/kit.css">\n<script type="module" src="../lib/paper-page.js"></script>\n</head>\n<body>\n<main>\n' +
-    '<p class="eyebrow">' + esc(eyebrow) + "</p>\n<h1>" + esc(title) + "</h1>\n" + (byline ? '<p class="byline">' + esc(byline) + "</p>\n" : "") +
+    "<h1>" + esc(title) + "</h1>\n" + '<p class="byline">' + esc([eyebrow, byline].filter(Boolean).join(" · ")) + "</p>\n" +
     '<p class="lead">' + esc(lead) + "</p>\n<dl>\n" + facts.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>").join("\n") + "\n</dl>\n" +
     '<section id="assistant" aria-labelledby="ask"><h2 id="ask">Ask it yourself</h2><p id="assistant-status">Loading the agent…</p><div id="agent-app"></div></section>\n' +
     '<p class="note">' + note + "</p>\n</main>\n</body>\n</html>\n";
@@ -158,7 +161,7 @@ function listPage(index) {
   const rows = Object.entries(index.papers).sort((a, b) => a[1].title.localeCompare(b[1].title))
     .map(([id, p]) => '<li><a href="' + esc(id) + '/">' + esc(p.title) + "</a> <span>" + esc([p.year, id].join(" · ")) + "</span></li>").join("\n");
   write(path.join(OUT, "index.html"), '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Paper agents</title><link rel="stylesheet" href="lib/kit.css"></head><body><main>\n' +
-    '<p class="eyebrow">Paper agents</p><h1>' + Object.keys(index.papers).length + " papers that answer for themselves</h1>\n" +
+    "<h1>" + Object.keys(index.papers).length + " papers that answer for themselves</h1>\n" +
     '<p class="lead">Each paper below has its own agent site. Other sites\' agents can ask it whether it supports a claim; it answers from its own open-access text, with a quote. Machine-readable list: <a href="index.json">index.json</a>. Papers without an agent: the <a href="library/">library agent</a>.</p>\n<ul class="papers">\n' + rows + "\n</ul>\n" +
     '<p class="note">Unofficial agents, made with the agentify-paper kit from open-access texts in Europe PMC.</p>\n</main></body></html>\n');
 }
