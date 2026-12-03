@@ -19,9 +19,11 @@
     }
   ],
   "llm_router": {
-    "base_url": "https://api.otari.ai/api/v1",
+    "base_url": "https://hk-cognizant-agenticweb.fly.dev/llm",
+    "publisher_funded": true,
     "mock": false,
-    "byok_router": "https://api.otari.ai/api/v1"
+    "byok_router": "https://api.otari.ai/api/v1",
+    "note": "This site pays for a small model (rate-limited per visitor) so anyone can run a check. Add your own key to use your own provider instead."
   },
   "allowed_peers": [
     "https://toukoursin.github.io"

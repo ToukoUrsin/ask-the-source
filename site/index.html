@@ -31,7 +31,7 @@
       <p class="headline" id="headline"></p>
       <div class="strip" id="strip" aria-label="Every citing sentence, in order. Click one to see it."></div>
       <ul class="legend" aria-label="Colours">
-        <li><i class="sw s-supported"></i>Supported</li><li><i class="sw s-not_found"></i>Not in the source</li><li><i class="sw s-contradicted"></i>Contradicted</li><li><i class="sw s-unavailable"></i>Can't check</li><li><i class="sw s-unchecked"></i>Not checked yet</li>
+        <li><i class="sw s-supported"></i>Supported</li><li><i class="sw s-partial"></i>Partly</li><li><i class="sw s-not_found"></i>Not in the source</li><li><i class="sw s-contradicted"></i>Contradicted</li><li><i class="sw s-unavailable"></i>Can't check</li><li><i class="sw s-unchecked"></i>Not checked yet</li>
       </ul>
       <p class="run-note" id="run-note"></p>
       <article class="reader" id="reader" aria-label="The paper's text. Highlighted sentences cite other papers."></article>
@@ -67,7 +67,7 @@
 
 <aside id="agent" class="agent" aria-hidden="true" aria-label="Checker agent">
   <div class="agent-head"><p><b>Checker agent</b><span id="agent-status">Loading…</span></p><button type="button" class="close-agent" data-close-agent aria-label="Close the checker agent">×</button></div>
-  <div id="agent-app"></div>
+  <div id="agent-app"><div data-ns-slot="header" hidden></div><div data-ns-slot="agents"></div><div data-ns-slot="chat"></div></div>
 </aside>
 
 <footer class="foot">

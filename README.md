@@ -1,5 +1,60 @@
 # Ask the Source
 
-Work in progress.
+Every citation, asked to the paper it cites.
+
+Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with one sentence copied from its text. Code on the page then checks that sentence word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite.
+
+- Live: https://hk-cognizant-agenticweb.fly.dev
+- Paper agents (a second, separate site): https://toukoursin.github.io/ask-the-source/
 
 Built by Touko Ursin with AI agents (Claude).
+
+## How it works
+
+Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic-web) spec and run its browser runtime (vendored in `vendor/agentify-website`, Apache 2.0).
+
+1. **The checker** (`site/`) is an agentic website. Its network `source_checker.hocon` has one agent with three website actions (`get_citation`, `record_verdict`, `list_citations`) and a link slot `cited_paper`.
+2. **Each cited paper gets its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network and the paper's open-access text from Europe PMC, plus an action bridge so other origins can call `find_passages`. Papers without their own site are answered by an open-access library agent, which reads Europe PMC live.
+3. For each citation, `get_citation` finds the cited paper's agent in the public index (`index.json`) by PMCID, PMID or DOI and binds the `cited_paper` slot to it, like a hyperlink. The runtime shows a consent card before it contacts the other origin.
+4. The paper agent searches its own text (BM25 over sentence windows) and answers `VERDICT / QUOTE / WHY`.
+5. `record_verdict` is plain code. It checks the quote against the cited paper's text. No exact quote means no green.
+
+## Measured
+
+`eval/` runs the same model three ways on SciFact dev (expert-labelled claim and paper pairs): with the title only, reading the whole abstract in one prompt (the strongest naive baseline), and as a paper agent with search and the quote check. `eval/score.mjs` writes `numbers.json`, and the site reads every number from it.
+
+NUMBERS_PLACEHOLDER
+
+```
+HK_RELAY_TOKEN=... node eval/run.mjs <scifact_dir>   # resumable
+node eval/score.mjs                                  # writes numbers.json
+```
+
+## Give a paper an agent
+
+```
+node kit/agentify-paper.mjs PMC10057489 --out out --url https://you.github.io/papers/
+```
+
+Only open-access papers with a Creative Commons licence are agentified. Or list IDs in `papers.txt` and run the `paper-agents` GitHub Action, which publishes to GitHub Pages.
+
+## Run locally
+
+```
+node scripts/build-site.mjs          # copies shared code and the runtime into site/, builds the network
+npx serve site                       # any static server
+```
+
+The checker runs on the visitor's own model key (set in the agent panel). The live demo shows recorded runs made through the same pipeline, and "Ask this paper live" repeats a check in your browser.
+
+## Limits
+
+- Paper agents are unofficial: they are generated from open-access texts, not run by the papers' authors.
+- Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks some true supports this way (see support recall above).
+- Only open-access full texts can be checked word for word. Others show "Can't check".
+
+## Data and licences
+
+- Paper texts: Europe PMC open-access subset, each under its own Creative Commons licence (shown on every paper page).
+- SciFact: Wadden et al. 2020, AllenAI, CC BY-NC 2.0.
+- Code: MIT. `vendor/agentify-website`: Apache 2.0, from cognizant-ai-labs/agentic-web.

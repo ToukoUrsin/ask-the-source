@@ -39,6 +39,7 @@ function sharedFiles() {
   }
   for (const f of ["paper-page.js", "kit.css"]) fs.copyFileSync(path.join(HERE, "site", f), path.join(OUT, "lib", f));
   write(path.join(OUT, ".nojekyll"), "");
+  write(path.join(OUT, "links.json"), { networks: {} });
 }
 
 function manifest({ name, front, description, samples, module }) {
@@ -118,6 +119,7 @@ async function agentify(input, index) {
   write(path.join(dir, "agent-manifest.json"), manifest({ name: "paper", front: "paper_agent", description: { brand: title.slice(0, 80), text: "Ask \"" + title + "\" whether it supports a claim." }, samples, module: "./site-actions.js" }));
   const call = (avail, callers) => 'findPassagesAction(new URL("' + (avail === "bridge" ? "../" : "./") + '", import.meta.url).href, "' + avail + '"' + (callers ? ", " + callers : "") + ")";
   write(path.join(dir, "site-actions.js"), SITE_ACTIONS("findPassagesAction", call));
+  write(path.join(dir, "links.json"), { networks: {} });
   write(path.join(dir, "bridge/bridge-actions.js"), BRIDGE_ACTIONS("findPassagesAction", call));
   const url = URL_BASE ? new URL(id + "/", URL_BASE).href : "./" + id + "/";
   write(path.join(dir, "index.html"), page({ title, eyebrow: "Paper agent", byline,
@@ -139,6 +141,7 @@ function library(index) {
   write(path.join(dir, "agent-manifest.json"), manifest({ name: "oa_library", front: "library_agent", description: { brand: "Open-access library agent", text: "Ask any open-access paper in Europe PMC whether it supports a claim." }, samples, module: "./site-actions.js" }));
   const call = (avail, callers) => 'libraryAction("' + avail + '"' + (callers ? ", " + callers : "") + ")";
   write(path.join(dir, "site-actions.js"), SITE_ACTIONS("libraryAction", call));
+  write(path.join(dir, "links.json"), { networks: {} });
   write(path.join(dir, "bridge/bridge-actions.js"), BRIDGE_ACTIONS("libraryAction", call));
   const url = URL_BASE ? new URL("library/", URL_BASE).href : "./library/";
   write(path.join(dir, "index.html"), page({ title: "Open-access library agent", eyebrow: "Library agent", byline: "",

@@ -51,6 +51,7 @@ export function parseAnswer(text) {
   const why = (t.match(/WHY\s*:\s*([\s\S]*)$/i) || [])[1] || "";
   const vv = v.toLowerCase().replace(/\s+/g, "_");
   const verdict = vv.startsWith("support") ? "supports"
+    : vv.startsWith("part") ? "partly"
     : vv.startsWith("contradict") ? "contradicts"
     : vv.startsWith("does_not") || vv.startsWith("not") ? "does_not_say" : "";
   return { verdict, quote: quote.trim().replace(/^"|"$/g, "").trim(), why: why.trim() };
@@ -58,15 +59,16 @@ export function parseAnswer(text) {
 
 /**
  * The final label, decided by code from the agent's verdict and the quote check.
- * supports/contradicts count only with a quote found word for word in the source.
- * @returns {{label: "supported"|"contradicted"|"not_found"|"unavailable", quoteOk: boolean, reason: string}}
+ * supports/partly/contradicts count only with a quote found word for word in the source.
+ * @returns {{label: "supported"|"partial"|"contradicted"|"not_found"|"unavailable", quoteOk: boolean, reason: string}}
  */
 export function decide({ verdict, quote }, sourceText) {
   if (!sourceText) return { label: "unavailable", quoteOk: false, reason: "the source text could not be read" };
   const check = verifyQuote(quote, sourceText);
   if (verdict === "supports" && check.ok) return { label: "supported", quoteOk: true, reason: check.reason };
+  if (verdict === "partly" && check.ok) return { label: "partial", quoteOk: true, reason: check.reason };
   if (verdict === "contradicts" && check.ok) return { label: "contradicted", quoteOk: true, reason: check.reason };
-  if (verdict === "supports" || verdict === "contradicts") {
+  if (verdict === "supports" || verdict === "partly" || verdict === "contradicts") {
     return { label: "not_found", quoteOk: false, reason: "the agent's quote " + check.reason + ", so its verdict does not count" };
   }
   return { label: "not_found", quoteOk: check.ok, reason: "the source does not state it" };

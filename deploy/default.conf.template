@@ -1,0 +1,36 @@
+# The official nginx image fills in ${RELAY_TOKEN} (a Fly secret) when it starts.
+limit_req_zone $binary_remote_addr zone=llm:10m rate=30r/m;
+limit_req_zone $server_name zone=llm_all:1m rate=120r/m;
+
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+  index index.html;
+  gzip on;
+  gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+  # Agentic web: other sites' agents read this site's manifest and network, so every file is public.
+  add_header Access-Control-Allow-Origin "*" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  location ~* \.(js|css|svg)$ { add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
+  location /data/ { add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
+
+  # The publisher-funded model router (agent-manifest.json llm_router.publisher_funded):
+  # only this page may use it, a few calls a minute per visitor, behind a hard spending cap upstream.
+  location = /llm/chat/completions {
+    if ($http_origin != "https://hk-cognizant-agenticweb.fly.dev") { return 403; }
+    if ($request_method != POST) { return 405; }
+    limit_req zone=llm burst=20 nodelay;
+    limit_req zone=llm_all burst=40 nodelay;
+    limit_req_status 429;
+    client_max_body_size 256k;
+    proxy_pass https://hk-llm-relay.fly.dev/v1/chat/completions;
+    proxy_ssl_server_name on;
+    proxy_set_header Host hk-llm-relay.fly.dev;
+    proxy_set_header Authorization "Bearer ${RELAY_TOKEN}";
+    proxy_set_header Cookie "";
+    proxy_hide_header Access-Control-Allow-Origin;
+    proxy_read_timeout 120s;
+  }
+  location /llm/ { return 404; }
+  location / { try_files $uri $uri/ =404; }
+}

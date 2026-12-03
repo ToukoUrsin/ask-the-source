@@ -13,6 +13,7 @@ const shortUrl = (u) => { try { const x = new URL(u); return x.host + x.pathname
 
 export const LABELS = {
   supported: { name: "Supported", line: "A cited paper says it. Its quote was found word for word in its text." },
+  partial: { name: "Partly supported", line: "A cited paper states part of it. Its quote was found word for word in its text." },
   not_found: { name: "Not in the source", line: "The cited paper's agent did not find it in the paper's text." },
   contradicted: { name: "Contradicted", line: "The cited paper says the opposite. Quote found word for word." },
   unavailable: { name: "Can't check", line: "No open text, or no ID to find the paper by." },
@@ -55,6 +56,7 @@ export function sentenceStatus(c) {
   const refs = c.refs.filter((r) => App.paper.refs[r]);
   const res = refs.map((r) => App.results.get(App.key(c.n, r))).filter(Boolean);
   if (res.some((x) => x.label === "supported")) return "supported";
+  if (res.some((x) => x.label === "partial")) return "partial";
   if (res.some((x) => x.label === "contradicted")) return "contradicted";
   const open = refs.filter((r) => App.paper.refs[r].agent && !App.results.has(App.key(c.n, r)));
   if (open.length) return "unchecked";
@@ -63,7 +65,7 @@ export function sentenceStatus(c) {
 }
 
 function counts() {
-  const c = { supported: 0, not_found: 0, contradicted: 0, unavailable: 0, unchecked: 0 };
+  const c = { supported: 0, partial: 0, not_found: 0, contradicted: 0, unavailable: 0, unchecked: 0 };
   for (const x of App.paper.citations) c[sentenceStatus(x)]++;
   return c;
 }
@@ -78,18 +80,18 @@ function renderHead() {
   const src = sourceUrl({ pmcid: m.ids.pmcid, pmid: m.ids.pmid, doi: m.ids.doi });
   $("#paper-byline").innerHTML = esc(by) + (src ? ' · <a href="' + esc(src) + '">Europe PMC</a>' : "") + (m.license ? ' · <a href="' + esc(m.license.startsWith("http") ? m.license : "https://creativecommons.org/licenses/") + '">' + esc(m.license.startsWith("http") ? "CC licence" : m.license) + "</a>" : "");
   const c = counts();
-  const checked = c.supported + c.not_found + c.contradicted;
+  const checked = c.supported + c.partial + c.not_found + c.contradicted;
   const h = $("#headline");
   if (checked) {
-    h.innerHTML = '<span class="big">' + (c.not_found + c.contradicted) + " of " + checked + "</span> checked citing sentences: no cited paper says it." +
-      '<span class="sub">' + c.supported + " supported · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " can't be checked (no open text)" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
+    h.innerHTML = '<span class="big">' + (c.not_found + c.contradicted) + " of " + checked + "</span> checked citing sentences: no cited paper states any part of it." +
+      '<span class="sub">' + c.supported + " supported · " + c.partial + " partly · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " can't be checked (no open text)" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
-      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser on your own AI key.</span>";
+      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>";
   }
   const run = App.run;
   $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
-    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live with your own key." : "";
+    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." : "";
 }
 
 function renderStrip() {
@@ -221,8 +223,8 @@ export async function bootAgent() {
       if (info?.peerLabel === "cited_paper" && App.pending) info = { ...info, peerLabel: "Agent of “" + App.pending.title.slice(0, 70) + (App.pending.title.length > 70 ? "…" : "") + "”" };
       return rec ? "always" : consent ? consent(info) : "allow";
     };
-    const needsKey = !e.mockLLM && (!e.byokKey || e.byokKey === "demo");
-    $("#agent-status").textContent = needsKey ? "Add your own AI provider key in ⚙ AI model settings below. It stays in this browser; checks run here, on your key." : "Ready. Click “Ask this paper live” on any citation, or type a request.";
+    const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
+    $("#agent-status").textContent = needsKey ? "Add your own AI provider key in ⚙ AI model settings below. It stays in this browser; checks run here, on your key." : "Ready. Click “Ask this paper live” on any citation, or type a request." + (e.publisherFundedLLM ? " This site pays for the model; add your own key in ⚙ to use yours." : "");
     return e;
   })();
   try { return await App.booting; } catch (err) { App.booting = null; $("#agent-status").textContent = "The checker agent could not load: " + err.message; throw err; }
@@ -236,7 +238,7 @@ export function openAgent() {
 
 async function ask(n, rid) {
   const e = await openAgent();
-  const needsKey = !e.mockLLM && (!e.byokKey || e.byokKey === "demo");
+  const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
   if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return; }
   const r = App.paper.refs[rid];
   const input = $("#ns-input"); const send = $("#ns-send");

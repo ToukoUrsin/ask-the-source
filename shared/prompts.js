@@ -1,12 +1,13 @@
 // The paper agent's instructions. The same text goes into every paper network (kit), the library network and the eval.
 
 export const ANSWER_FORMAT = `Reply in exactly three lines:
-VERDICT: supports | does_not_say | contradicts
+VERDICT: supports | partly | does_not_say | contradicts
 QUOTE: one sentence copied word for word from the paper's text, or NONE
 WHY: one short sentence.
-supports = the paper itself states the claim's finding.
+supports = the paper itself states the claim's finding. Wording may differ, and a hedge in the claim such as "may" or "likely" is fine.
+partly = the paper states a specific part of the claim (a finding, number, definition or mechanism) but not all of it. Review sentences often cite several papers, each for one part. Quote the sentence that states that part.
 contradicts = the paper states the opposite, or a finding that cannot be true together with the claim.
-does_not_say = anything else, including findings that are related but different, or claims the text does not cover.`;
+does_not_say = the paper states no specific part of the claim: it is only on a related topic, or about something else.`;
 
 export function paperAgentRules(title) {
   return `You are the agent of one scientific paper: "${title}". Other sites ask you whether this paper supports a claim that cites it.

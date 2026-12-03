@@ -3,15 +3,15 @@
 // Writes eval/out/answers.jsonl (resumable) and numbers.json is built by eval/score.mjs.
 import fs from "node:fs";
 import path from "node:path";
-import { buildIndex, search, windows } from "../shared/search.js";
+import crypto from "node:crypto";
+import { chat, paperAgent, usage } from "./agent.mjs";
 import { parseAnswer, decide } from "../shared/textmatch.js";
-import { ANSWER_FORMAT, paperAgentRules, claimRequest } from "../shared/prompts.js";
+import { ANSWER_FORMAT } from "../shared/prompts.js";
 
 const DIR = process.argv[2];
 const LIMIT = +(process.argv[3] || 1e9);
-const URL_ = process.env.RELAY_URL || "https://hk-llm-relay.fly.dev/v1/chat/completions";
-const TOKEN = process.env.HK_RELAY_TOKEN;
-const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), "out");
+const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+const OUT = path.join(ROOT, "eval", "out");
 fs.mkdirSync(OUT, { recursive: true });
 const ANS = path.join(OUT, "answers.jsonl");
 
@@ -24,43 +24,11 @@ for (const c of read("claims_dev.jsonl")) for (const d of c.cited_doc_ids) {
 }
 const done = new Set(fs.existsSync(ANS) ? fs.readFileSync(ANS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).key) : []);
 
-// 30 requests/min per token on the relay: space calls 2.2 s apart.
-let next = 0;
-async function slot() { const now = Date.now(); const at = Math.max(now, next); next = at + 2200; if (at > now) await new Promise((r) => setTimeout(r, at - now)); }
-let usage = { prompt: 0, completion: 0, calls: 0 };
-async function chat(messages, tools) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    await slot();
-    const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + TOKEN },
-      body: JSON.stringify({ model: "gpt-6-luna", messages, tools, max_tokens: 400, temperature: 0 }) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
-    if (r.ok) { const j = await r.json(); usage.prompt += j.usage?.prompt_tokens || 0; usage.completion += j.usage?.completion_tokens || 0; usage.calls++; return j.choices[0].message; }
-    const body = await r.text();
-    if (r.status === 402 || r.status === 401 || r.status === 403) throw new Error("relay " + r.status + " " + body);
-    await new Promise((res) => setTimeout(res, (r.status === 429 ? 20000 : 5000) * (attempt + 1)));
-  }
-  throw new Error("relay failed 6 times");
-}
-
-const FIND = { type: "function", function: { name: "website_find_passages", description: "Search this paper's own text. Returns up to 4 passages with their section.",
-  parameters: { type: "object", properties: { query: { type: "string", description: "Words to look for." } }, required: ["query"] } } };
-
-async function paperAgent(doc, claim) {
-  const index = buildIndex(windows(doc.abstract, "Abstract"));
-  const messages = [{ role: "system", content: paperAgentRules(doc.title) }, { role: "user", content: claimRequest(claim) }];
-  const searches = [];
-  for (let step = 0; step < 5; step++) {
-    const m = await chat(messages, step < 4 ? [FIND] : undefined);
-    messages.push(m);
-    if (!m.tool_calls?.length) return { text: m.content || "", searches };
-    for (const tc of m.tool_calls) {
-      let q = ""; try { q = JSON.parse(tc.function.arguments).query || ""; } catch {}
-      const hits = search(index, q, 4);
-      searches.push(q);
-      messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ passages: hits.map(({ section, text }) => ({ section, text })) }) });
-    }
-  }
-  return { text: "", searches };
-}
+// The paper agent is the same loop, rules and search as the scan and the browser kit (eval/agent.mjs).
+const paperAgentOn = (doc, claim) => paperAgent({ title: doc.title, sections: [{ name: "Abstract", sentences: doc.abstract }] }, claim);
+// Every row carries a hash of the files that decide a verdict, so numbers.json can show which code it measured.
+const MEASURED = ["shared/prompts.js", "shared/search.js", "shared/textmatch.js", "eval/agent.mjs", "eval/run.mjs"];
+const V = crypto.createHash("sha256").update(MEASURED.map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n")).digest("hex").slice(0, 12);
 
 const titleOnly = (doc, claim) => chat([{ role: "user", content: `A paper titled "${doc.title}" is cited for this claim: "${claim}". Judge whether the paper supports it.\n${ANSWER_FORMAT}` }]);
 const fullText = (doc, claim) => chat([{ role: "user", content: `Paper title: ${doc.title}\nPaper text:\n${doc.abstract.join(" ")}\n\nThis paper is cited for this claim: "${claim}". Judge whether the paper supports it, using only the text above.\n${ANSWER_FORMAT}` }]);
@@ -72,8 +40,8 @@ async function worker() {
   while (i < todo.length) {
     const p = todo[i++]; const doc = corpus.get(p.doc); const src = doc.abstract.join(" ");
     try {
-      const [t, f, a] = await Promise.all([titleOnly(doc, p.claim), fullText(doc, p.claim), paperAgent(doc, p.claim)]);
-      const row = { key: p.key, gold: p.gold };
+      const [t, f, a] = await Promise.all([titleOnly(doc, p.claim), fullText(doc, p.claim), paperAgentOn(doc, p.claim)]);
+      const row = { key: p.key, gold: p.gold, v: V };
       for (const [name, text] of [["title", t.content], ["full", f.content], ["agent", a.text]]) {
         const ans = parseAnswer(text);
         row[name] = { verdict: ans.verdict, quote: ans.quote, label: decide(ans, src).label, raw: text };
