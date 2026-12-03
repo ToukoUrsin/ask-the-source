@@ -46,9 +46,9 @@ export function meta(xml) {
 
 /** The reference list: id -> {label, title, authors, year, pmid, doi, pmcid, text}. */
 export function references(xml) {
-  const refs = {};
+  const refs = {}; let order = 0;
   for (const m of xml.matchAll(/<ref\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/ref>/g)) {
-    const body = m[2]; const r = { id: m[1] };
+    const body = m[2]; const r = { id: m[1], order: ++order };
     for (const p of body.matchAll(/<pub-id[^>]*pub-id-type="([^"]+)"[^>]*>([^<]+)<\/pub-id>/g)) r[p[1] === "pmc" ? "pmcid" : p[1]] = p[2].trim();
     r.label = strip(first(body, /<label>([\s\S]*?)<\/label>/));
     r.title = strip(first(body, /<article-title[^>]*>([\s\S]*?)<\/article-title>/));
@@ -81,7 +81,14 @@ export function body(xml) {
       const mark = (attrs, label) => {
         if (!/ref-type="bibr"/.test(attrs)) return label || "";
         const rid = (attrs.match(/\brid="([^"]+)"/) || [])[1] || "";
-        return "⟦" + rid + "|" + strip(label) + "⟧";
+        const l = strip(label);
+        // One xref whose label is a range ("1-9") names the whole run of references.
+        const rg = l.match(/^(\d+)\s*[–—-]\s*(\d+)$/);
+        const p = order.indexOf(rid);
+        if (rg && !/\s/.test(rid) && p >= 0 && +rg[2] > +rg[1] && +rg[2] - +rg[1] <= 30) {
+          return order.slice(p, p + (+rg[2] - +rg[1]) + 1).map((r, k) => "⟦" + r + "|" + (k === 0 ? l : "") + "⟧").join("");
+        }
+        return "⟦" + rid + "|" + l + "⟧";
       };
       const marked = m[2].replace(/<xref\b([^>]*?)\/>/g, (_, a) => mark(a, ""))
         .replace(/<xref\b([^>]*)>([\s\S]*?)<\/xref>/g, (_, a, l) => mark(a, l))
@@ -90,7 +97,9 @@ export function body(xml) {
           const p = order.indexOf(a), q = order.indexOf(b);
           if (p < 0 || q <= p || q - p > 30) return all;
           return order.slice(p, q + 1).map((r, k) => "⟦" + r + "|" + (k === 0 ? la + "–" + lb : "") + "⟧").join("");
-        });
+        })
+        // Superscript citations (Vancouver style) get brackets, so "90.4%18" reads "90.4%[18]".
+        .replace(/<sup>((?:\s*⟦[^⟧]*⟧\s*[,;–—-]?\s*)+)<\/sup>/g, "[$1]");
       const text = decode(marked.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
       if (!text) continue;
       if (!sec) { sec = { name: current, paragraphs: [] }; sections.push(sec); }

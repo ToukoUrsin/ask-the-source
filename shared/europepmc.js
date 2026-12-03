@@ -13,8 +13,17 @@ export function queryFor(input) {
   return null;
 }
 
+// Europe PMC often answers 500/502/503 for a moment: try again twice before giving up.
+async function fetchRetry(url, signal) {
+  for (let t = 0; ; t++) {
+    const r = await fetch(url, { signal });
+    if (r.ok || r.status < 500 || t >= 2) return r;
+    await new Promise((ok) => setTimeout(ok, 800 * (t + 1)));
+  }
+}
+
 async function getJson(url, signal) {
-  const r = await fetch(url, { signal });
+  const r = await fetchRetry(url, signal);
   if (!r.ok) throw new Error("Europe PMC answered " + r.status);
   return r.json();
 }
@@ -36,9 +45,16 @@ export async function lookup(input, { signal } = {}) {
 }
 
 export async function fullTextXML(pmcid, { signal } = {}) {
-  const r = await fetch(API + pmcid + "/fullTextXML", { signal });
+  const r = await fetchRetry(API + pmcid + "/fullTextXML", signal);
   if (!r.ok) throw new Error("No open full text for " + pmcid + " (Europe PMC " + r.status + ")");
   return r.text();
+}
+
+/** Europe PMC's own matched reference list for a paper, by PMID: [{order, pmid, title, year}]. */
+export async function referenceIds(pmid, { signal } = {}) {
+  if (!pmid) return [];
+  const j = await getJson(API + "MED/" + pmid + "/references?format=json&pageSize=1000", signal);
+  return (j.referenceList?.reference || []).map((r) => ({ order: +r.citedOrder || 0, pmid: r.source === "MED" ? String(r.id || "") : "", title: String(r.title || ""), year: String(r.pubYear || "") }));
 }
 
 export function sourceUrl(p) {

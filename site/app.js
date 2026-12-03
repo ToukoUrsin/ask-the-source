@@ -1,9 +1,9 @@
 // Ask the Source: the page. Shows a paper with its citing sentences, the result of asking each cited
 // paper's own agent, and runs new checks through the checker agent on the visitor's own AI key.
-import { citingPaper } from "./lib/citing.js";
+import { citingPaper, agentFor } from "./lib/citing.js";
 import { parseAnswer, decide, verifyQuote } from "./lib/textmatch.js";
 import { claimRequest } from "./lib/prompts.js";
-import { lookup, fullTextXML, readPaper, sourceUrl } from "./lib/europepmc.js";
+import { lookup, fullTextXML, readPaper, sourceUrl, referenceIds } from "./lib/europepmc.js";
 import { plain } from "./lib/jats.js";
 import { AGENTS_BASE, AGENTS_INDEX } from "./config.js";
 
@@ -16,13 +16,13 @@ export const LABELS = {
   partial: { name: "Partly supported", line: "A cited paper states part of it. Its quote was found word for word in its text." },
   not_found: { name: "Not in the source", line: "The cited paper's agent did not find it in the paper's text." },
   contradicted: { name: "Contradicted", line: "The cited paper says the opposite. Quote found word for word." },
-  unavailable: { name: "Can't check", line: "No open text, or no ID to find the paper by." },
+  unavailable: { name: "Can't check", line: "No open text, no ID to find the paper by, or only an abstract that does not state it." },
   unchecked: { name: "Not checked yet", line: "Nobody has asked the cited paper yet." },
 };
 
 export const App = {
   paper: null, results: new Map(), run: null, selected: null, engine: null, booting: null,
-  replies: new Map(), sources: new Map(), pending: null, live: false,
+  replies: new Map(), sources: new Map(), kinds: new Map(), pending: null, live: false, lastAsk: 0,
   key: (n, rid) => n + "|" + rid,
 };
 
@@ -45,6 +45,19 @@ async function loadLive(id) {
   status("Reading its full text and references…");
   const [xml, index] = await Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]);
   App.paper = citingPaper(xml, index);
+  // References with no PMCID, PMID or DOI in the paper's own list: take the PMID Europe PMC matched for the same position.
+  const missing = Object.values(App.paper.refs).filter((r) => !r.agent);
+  if (missing.length && info.pmid) {
+    try {
+      const byOrder = new Map((await referenceIds(info.pmid)).map((x) => [x.order, x]));
+      for (const r of missing) {
+        const x = byOrder.get(r.order);
+        if (!x?.pmid || (r.year && x.year && r.year !== x.year)) continue;
+        r.pmid = x.pmid; r.idFrom = "Europe PMC's reference list"; if (!r.title) r.title = x.title;
+        r.agent = agentFor(r, index);
+      }
+    } catch { /* keep them as can't check */ }
+  }
   if (!App.paper.citations.length) throw new Error("No citing sentences found in this paper's text.");
   App.selected = App.paper.citations[0].n;
 }
@@ -84,9 +97,9 @@ function renderHead() {
   const h = $("#headline");
   if (checked) {
     const bad = c.not_found + c.contradicted;
-    h.innerHTML = '<span class="big">' + (c.supported + c.partial) + " of " + checked + "</span> checked citing sentences are backed by a paper they cite, fully or in part." +
-      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not.</span>" : "") +
-      '<span class="sub">' + c.supported + " fully · " + c.partial + " in part · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " more cite papers with no open text" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
+    h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are fully backed by a paper they cite. " + c.partial + " more only in part." +
+      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not backed.</span>" : "") +
+      '<span class="sub">' + c.supported + " fully · " + c.partial + " in part · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " more can't be checked" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
       '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>";
@@ -143,12 +156,13 @@ function refCard(c, rid) {
     '<p class="ref-title">' + (link ? '<a href="' + esc(link) + '">' + esc(r.title || "Untitled reference") + "</a>" : esc(r.title || "Untitled reference")) + "</p>";
   if (!r.agent) return h + '<p class="muted">No PMCID, PMID or DOI in the reference list, so no agent can be found for this paper.</p></article>';
   const folder = r.agent.url.replace(/[^/]+$/, "");
-  h += '<p class="agent">' + (r.agent.kind === "paper" ? "The paper's own agent" : "Open-access library agent") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(r.agent.url)) + "</a></p>";
+  h += '<p class="agent">' + (r.agent.kind === "paper" ? "The paper's own agent" : "Library agent (reads Europe PMC)") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(folder)) + "</a>" + (r.idFrom ? " · ID from " + esc(r.idFrom) : "") + "</p>";
   if (res) {
+    const where = res.basis === "abstract" ? "the paper's abstract (its full text is not open)" : "the paper's text";
     if (res.quote) {
       h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
-        '<p class="qcheck" data-qcheck data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res.quoteOk ? "Quote found word for word in the paper's text." : "Quote not found in the paper's text, so the agent's verdict does not count.") + "</p>";
-    }
+        '<p class="qcheck" data-qcheck data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res.quoteOk ? "Quote found word for word in " + where + "." : "Quote not found in " + where + ", so the agent's verdict does not count.") + "</p>";
+    } else if (res.basis === "abstract") h += '<p class="qcheck">Only the abstract is open, and it does not state this. The full paper might.</p>';
     if (res.why) h += '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>";
     h += '<details><summary>Exact request and answer</summary><p class="k">Sent to ' + esc(shortUrl(res.agent || r.agent.url)) + '</p><pre>' + esc(res.request || "") + '</pre><p class="k">Answer</p><pre>' + esc(res.reply || "") + "</pre>" +
       (res.searches?.length ? '<p class="k">It searched its text for</p><pre>' + esc(res.searches.join("\n")) + "</pre>" : "") + "</details>" +
@@ -167,14 +181,18 @@ async function recheck(node) {
     const text = await sourceText(r);
     const v = verifyQuote(res.quote, text);
     node.classList.toggle("ok", v.ok); node.classList.toggle("bad", !v.ok);
-    node.textContent = (v.ok ? "✓ Found word for word in the paper's text. Checked by code in your browser just now" : "✗ Not in the paper's text, so the agent's verdict does not count. Checked by code in your browser just now") + (r.agent.kind === "paper" ? " (text.json)." : " (Europe PMC).");
+    const where = App.kinds.get(sourceKey(r)) === "abstract" ? "the paper's abstract" : "the paper's text";
+    node.textContent = (v.ok ? "✓ Found word for word in " + where + ". Checked by code in your browser just now" : "✗ Not in " + where + ", so the agent's verdict does not count. Checked by code in your browser just now") + (r.agent.kind === "paper" ? " (text.json)." : " (Europe PMC).");
   } catch { /* keep the stored line */ }
 }
 
+const sourceKey = (r) => (r.agent.kind === "paper" ? r.agent.text : "lib:" + r.agent.id);
 export function sourceText(r) {
-  const k = r.agent.kind === "paper" ? r.agent.text : "lib:" + r.agent.id;
+  const k = sourceKey(r);
   if (!App.sources.has(k)) {
-    const p = r.agent.kind === "paper" ? getJson(r.agent.text).then(plain) : readPaper(r.agent.id).then((x) => (x ? plain(x) : ""));
+    // Remember whether the text is the full paper or only its abstract: the label depends on it.
+    const p = r.agent.kind === "paper" ? getJson(r.agent.text).then((x) => { App.kinds.set(k, x.textKind || "full"); return plain(x); })
+      : readPaper(r.agent.id).then((x) => { App.kinds.set(k, x?.textKind || "none"); return x ? plain(x) : ""; });
     App.sources.set(k, p.catch((e) => { App.sources.delete(k); throw e; }));
   }
   return App.sources.get(k);
@@ -241,6 +259,8 @@ export function openAgent() {
 }
 
 async function ask(n, rid) {
+  if (Date.now() - App.lastAsk < 4000) return; // one ask per click, even on a double click
+  App.lastAsk = Date.now();
   const e = await openAgent();
   const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
   if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return; }
@@ -289,7 +309,10 @@ export async function recordVerdict({ citation, reference }) {
   let src = "";
   try { src = await sourceText(r); } catch { src = ""; }
   const d = decide(ans, src);
-  const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
+  const basis = App.kinds.get(sourceKey(r)) || "";
+  // Not found in an abstract is not evidence the paper lacks it: the full text may say it.
+  if (basis === "abstract" && d.label === "not_found") { d.label = "unavailable"; d.reason = "only the abstract is open, and it does not state this"; }
+  const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, basis, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
     reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
   App.results.set(App.key(c.n, rid), res);
   renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
@@ -345,6 +368,7 @@ function wire() {
     ev.preventDefault();
     const v = $("#open-id").value.trim();
     if (v) location.search = "?paper=" + encodeURIComponent(v);
+    else { status("Paste a PMCID, PMID or DOI first, for example PMC12855117."); $("#open-id").focus(); }
   });
 }
 
@@ -358,7 +382,9 @@ async function start() {
     document.body.classList.add("ready");
     renderProof();
   } catch (err) {
-    status(err.message + " Try another PMCID, PMID or DOI, or go back to the example.");
+    status(err.message + " Try another PMCID, PMID or DOI.");
+    $("#paper-title").textContent = "Couldn't open that paper";
+    $("#paper-kind").innerHTML = '<a href="./">Go back to the example review</a>';
     document.body.classList.add("ready", "failed");
   }
 }

@@ -25,7 +25,7 @@ export function citingPaper(xml, index) {
   for (const id of used) {
     const r = refs[id];
     if (!r) continue;
-    outRefs[id] = { label: r.label.replace(/\.$/, ""), title: r.title, year: r.year, firstAuthor: r.firstAuthor, source: r.source,
+    outRefs[id] = { label: r.label.replace(/\.$/, ""), order: r.order, title: r.title || (r.text || "").slice(0, 160), year: r.year, firstAuthor: r.firstAuthor, source: r.source,
       pmcid: r.pmcid || "", pmid: r.pmid || "", doi: r.doi || "", agent: agentFor(r, index) };
   }
   // Paragraphs as sentences, each citing sentence pointing at its citation number.

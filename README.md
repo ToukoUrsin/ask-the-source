@@ -2,7 +2,7 @@
 
 Every citation, asked to the paper it cites.
 
-Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with one sentence copied from its text. Code on the page then checks that sentence word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite.
+Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with one sentence copied from its text. Code on the page then checks that sentence word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite. Grey means it can't be checked: no ID, no open text, or only an abstract that does not state it.
 
 - Live: https://hk-cognizant-agenticweb.fly.dev
 - Paper agents (a second, separate site): https://ask-the-source-papers.netlify.app/
@@ -14,7 +14,7 @@ Built by Touko Ursin with AI agents (Claude).
 Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic-web) spec and run its browser runtime (vendored in `vendor/agentify-website`, Apache 2.0).
 
 1. **The checker** (`site/`) is an agentic website. Its network `source_checker.hocon` has one agent with three website actions (`get_citation`, `record_verdict`, `list_citations`) and a link slot `cited_paper`.
-2. **Each cited paper gets its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network and the paper's open-access text from Europe PMC, plus an action bridge so other origins can call `find_passages`. Papers without their own site are answered by an open-access library agent, which reads Europe PMC live.
+2. **Each cited paper gets its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network and the paper's open-access text from Europe PMC, plus an action bridge so other origins can call `find_passages`. Papers without their own site are answered by a library agent, which reads Europe PMC live: the full text when it is open, otherwise the abstract.
 3. For each citation, `get_citation` finds the cited paper's agent in the public index (`index.json`) by PMCID, PMID or DOI and binds the `cited_paper` slot to it, like a hyperlink. The runtime shows a consent card before it contacts the other origin.
 4. The paper agent searches its own text (BM25 over sentence windows) and answers `VERDICT / QUOTE / WHY`.
 5. `record_verdict` is plain code. It checks the quote against the cited paper's text. No exact quote means no green.
@@ -57,10 +57,15 @@ On the live site the page pays for a small model through a rate-limited route (`
 
 - Paper agents are unofficial: they are generated from open-access texts, not run by the papers' authors.
 - Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks 37.0% of expert-labelled supports as not fully supported (most of them "partly").
-- Only open-access full texts can be checked word for word. Others show "Can't check".
+- When a cited paper's full text is not open, the library agent reads its abstract. A quote found there still counts, and the page says it came from the abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
+- Checks run one citation at a time. The example review comes fully checked; on a paper you open, each check takes about 10 s with a paper's own agent and up to 2 minutes with the library agent (Europe PMC is slow).
+- In the SciFact run the quote check rejected no answer: every quote the agent gave was in the text. Here it is a guarantee that each green has a real quote, not a filter that changed the score.
+- References with no PMCID, PMID or DOI in the paper's own list get the PMID that Europe PMC matched for the same position, when it has one.
+- The network's `model_name` is only the default for a visitor's own key. The site's paid route always runs gpt-6-luna.
 
 ## Data and licences
 
 - Paper texts: Europe PMC open-access subset, each under its own Creative Commons licence (shown on every paper page).
 - SciFact: Wadden et al. 2020, AllenAI, CC BY-NC 2.0.
+- Demo video: narration and music generated with ElevenLabs; the hello clip is Touko.
 - Code: MIT. `vendor/agentify-website`: Apache 2.0, from cognizant-ai-labs/agentic-web.
