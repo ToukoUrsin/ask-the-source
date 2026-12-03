@@ -1,0 +1,35 @@
+# Publishes the paper agents (origin B) to GitHub Pages with the agentify-paper kit.
+# Add PMCIDs, PMIDs or DOIs to papers.txt, or run it by hand with a list.
+name: paper-agents
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "Extra PMCIDs, PMIDs or DOIs, space separated"
+        required: false
+  push:
+    branches: [main]
+    paths: [papers.txt, kit/**, shared/**]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Agentify the papers
+        run: node kit/agentify-paper.mjs $(grep -v '^#' papers.txt) ${{ github.event.inputs.ids }} --out _site --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

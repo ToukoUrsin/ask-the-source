@@ -1,0 +1,353 @@
+// Ask the Source: the page. Shows a paper with its citing sentences, the result of asking each cited
+// paper's own agent, and runs new checks through the checker agent on the visitor's own AI key.
+import { citingPaper } from "./lib/citing.js";
+import { parseAnswer, decide, verifyQuote } from "./lib/textmatch.js";
+import { claimRequest } from "./lib/prompts.js";
+import { lookup, fullTextXML, readPaper, sourceUrl } from "./lib/europepmc.js";
+import { plain } from "./lib/jats.js";
+import { AGENTS_BASE, AGENTS_INDEX } from "./config.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const shortUrl = (u) => { try { const x = new URL(u); return x.host + x.pathname.replace(/\/$/, ""); } catch { return u; } };
+
+export const LABELS = {
+  supported: { name: "Supported", line: "A cited paper says it. Its quote was found word for word in its text." },
+  not_found: { name: "Not in the source", line: "The cited paper's agent did not find it in the paper's text." },
+  contradicted: { name: "Contradicted", line: "The cited paper says the opposite. Quote found word for word." },
+  unavailable: { name: "Can't check", line: "No open text, or no ID to find the paper by." },
+  unchecked: { name: "Not checked yet", line: "Nobody has asked the cited paper yet." },
+};
+
+export const App = {
+  paper: null, results: new Map(), run: null, selected: null, engine: null, booting: null,
+  replies: new Map(), sources: new Map(), pending: null, live: false,
+  key: (n, rid) => n + "|" + rid,
+};
+
+// ---------- loading ----------
+async function getJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " answered " + r.status); return r.json(); }
+
+async function loadPrepared() {
+  const [paper, run] = await Promise.all([getJson("data/flagship.json"), getJson("data/recorded.json").catch(() => null)]);
+  App.paper = paper; App.run = run;
+  for (const [k, v] of Object.entries(run?.results || {})) App.results.set(k, { ...v, recorded: true });
+  App.selected = run?.featured || paper.citations[0]?.n;
+}
+
+async function loadLive(id) {
+  App.live = true;
+  status("Looking the paper up in Europe PMC…");
+  const info = await lookup(id);
+  if (!info) throw new Error("Europe PMC does not know " + id + ".");
+  if (!info.openAccess) throw new Error("“" + info.title + "” has no open-access full text in Europe PMC, so its citations cannot be read here.");
+  status("Reading its full text and references…");
+  const [xml, index] = await Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]);
+  App.paper = citingPaper(xml, index);
+  if (!App.paper.citations.length) throw new Error("No citing sentences found in this paper's text.");
+  App.selected = App.paper.citations[0].n;
+}
+
+function status(text) { const el = $("#load-status"); if (el) { el.textContent = text || ""; el.hidden = !text; } }
+
+// ---------- status of a citing sentence ----------
+export function sentenceStatus(c) {
+  const refs = c.refs.filter((r) => App.paper.refs[r]);
+  const res = refs.map((r) => App.results.get(App.key(c.n, r))).filter(Boolean);
+  if (res.some((x) => x.label === "supported")) return "supported";
+  if (res.some((x) => x.label === "contradicted")) return "contradicted";
+  const open = refs.filter((r) => App.paper.refs[r].agent && !App.results.has(App.key(c.n, r)));
+  if (open.length) return "unchecked";
+  if (!res.length || res.every((x) => x.label === "unavailable")) return "unavailable";
+  return "not_found";
+}
+
+function counts() {
+  const c = { supported: 0, not_found: 0, contradicted: 0, unavailable: 0, unchecked: 0 };
+  for (const x of App.paper.citations) c[sentenceStatus(x)]++;
+  return c;
+}
+
+// ---------- rendering ----------
+function renderHead() {
+  const m = App.paper.meta;
+  document.title = m.title + " · Ask the Source";
+  $("#paper-kind").textContent = App.live ? "A paper, opened live from Europe PMC" : "A real review, checked by the papers it cites";
+  $("#paper-title").textContent = m.title;
+  const by = [m.authors.slice(0, 3).join(", ") + (m.authors.length > 3 ? " et al." : ""), m.journal, m.year].filter(Boolean).join(" · ");
+  const src = sourceUrl({ pmcid: m.ids.pmcid, pmid: m.ids.pmid, doi: m.ids.doi });
+  $("#paper-byline").innerHTML = esc(by) + (src ? ' · <a href="' + esc(src) + '">Europe PMC</a>' : "") + (m.license ? ' · <a href="' + esc(m.license.startsWith("http") ? m.license : "https://creativecommons.org/licenses/") + '">' + esc(m.license.startsWith("http") ? "CC licence" : m.license) + "</a>" : "");
+  const c = counts();
+  const checked = c.supported + c.not_found + c.contradicted;
+  const h = $("#headline");
+  if (checked) {
+    h.innerHTML = '<span class="big">' + (c.not_found + c.contradicted) + " of " + checked + "</span> checked citing sentences: no cited paper says it." +
+      '<span class="sub">' + c.supported + " supported · " + c.not_found + " not in the source · " + c.contradicted + " contradicted" + (c.unavailable ? " · " + c.unavailable + " can't be checked (no open text)" : "") + (c.unchecked ? " · " + c.unchecked + " not checked yet" : "") + "</span>";
+  } else {
+    h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
+      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser on your own AI key.</span>";
+  }
+  const run = App.run;
+  $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
+    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live with your own key." : "";
+}
+
+function renderStrip() {
+  const el = $("#strip");
+  el.innerHTML = App.paper.citations.map((c) => {
+    const s = sentenceStatus(c);
+    return '<button class="cell s-' + s + (c.n === App.selected ? " on" : "") + '" data-n="' + c.n + '" title="Citation ' + c.n + ": " + esc(LABELS[s].name) + '" aria-label="Citation ' + c.n + ", " + esc(LABELS[s].name) + '"></button>';
+  }).join("");
+}
+
+function renderReader() {
+  const el = $("#reader");
+  el.innerHTML = App.paper.sections.map((s) => '<section class="sec"><h3>' + esc(s.name) + "</h3>" + s.paragraphs.map((p) => "<p>" + p.map((x) => {
+    if (!x.n) return esc(x.text) + " ";
+    const c = App.paper.citations[x.n - 1];
+    const st = sentenceStatus(c);
+    return '<mark class="cite s-' + st + (x.n === App.selected ? " on" : "") + '" data-n="' + x.n + '" tabindex="0" role="button" aria-label="Citation ' + x.n + ", " + esc(LABELS[st].name) + '">' + esc(x.text) + "</mark> ";
+  }).join("") + "</p>").join("") + "</section>").join("");
+}
+
+function refLine(r) {
+  return [r.label ? "[" + r.label + "]" : "", r.firstAuthor, r.year].filter(Boolean).join(" ");
+}
+
+function renderDetail() {
+  const el = $("#detail");
+  const c = App.paper.citations.find((x) => x.n === App.selected);
+  if (!c) { el.innerHTML = ""; return; }
+  const st = sentenceStatus(c);
+  const shown = App.paper.sections.flatMap((s) => s.paragraphs.flat()).find((x) => x.n === c.n)?.text || c.sentence;
+  el.innerHTML = '<div class="d-head"><p class="k">Citation ' + c.n + " · " + esc(c.section) + '</p><button class="close" aria-label="Close">×</button></div>' +
+    '<p class="chip s-' + st + '">' + esc(LABELS[st].name) + "</p>" +
+    '<blockquote class="claim">' + esc(shown) + "</blockquote>" +
+    '<p class="k">' + (c.refs.length === 1 ? "The paper it cites" : "The " + c.refs.length + " papers it cites") + "</p>" +
+    c.refs.map((rid) => refCard(c, rid)).join("");
+  for (const node of el.querySelectorAll("[data-qcheck]")) recheck(node);
+}
+
+function refCard(c, rid) {
+  const r = App.paper.refs[rid];
+  const res = App.results.get(App.key(c.n, rid));
+  const st = res ? res.label : r.agent ? "unchecked" : "unavailable";
+  const link = r.pmcid ? "https://europepmc.org/article/PMC/" + r.pmcid : r.pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + r.pmid + "/" : r.doi ? "https://doi.org/" + r.doi : "";
+  let h = '<article class="ref"><header><span class="chip s-' + st + '">' + esc(LABELS[st].name) + '</span><span class="ref-name">' + esc(refLine(r)) + "</span></header>" +
+    '<p class="ref-title">' + (link ? '<a href="' + esc(link) + '">' + esc(r.title || "Untitled reference") + "</a>" : esc(r.title || "Untitled reference")) + "</p>";
+  if (!r.agent) return h + '<p class="muted">No PMCID, PMID or DOI in the reference list, so no agent can be found for this paper.</p></article>';
+  const folder = r.agent.url.replace(/[^/]+$/, "");
+  h += '<p class="agent">' + (r.agent.kind === "paper" ? "Its own agent" : "Library agent") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(r.agent.url)) + "</a></p>";
+  if (res) {
+    if (res.quote) {
+      h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
+        '<p class="qcheck" data-qcheck data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res.quoteOk ? "Quote found word for word in the paper's text." : "Quote not found in the paper's text, so the agent's verdict does not count.") + "</p>";
+    }
+    if (res.why) h += '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>";
+    h += '<details><summary>Exact request and answer</summary><p class="k">Sent to ' + esc(shortUrl(res.agent || r.agent.url)) + '</p><pre>' + esc(res.request || "") + '</pre><p class="k">Answer</p><pre>' + esc(res.reply || "") + "</pre>" +
+      (res.searches?.length ? '<p class="k">It searched its text for</p><pre>' + esc(res.searches.join("\n")) + "</pre>" : "") + "</details>" +
+      '<p class="prov">' + (res.recorded ? "Recorded run · " + esc(App.run?.model || "") + " · " + esc(App.run?.date || "") : "Live run · " + esc(res.model || "") + " · just now") + "</p>";
+  }
+  h += '<button class="ask" data-ask data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res ? "Ask it again, live" : "Ask this paper live") + "</button></article>";
+  return h;
+}
+
+// Re-check a shown quote in the visitor's browser against the paper's own text.
+async function recheck(node) {
+  const n = +node.dataset.n, rid = node.dataset.rid;
+  const res = App.results.get(App.key(n, rid)); const r = App.paper.refs[rid];
+  if (!res?.quote || !r?.agent) return;
+  try {
+    const text = await sourceText(r);
+    const v = verifyQuote(res.quote, text);
+    node.classList.toggle("ok", v.ok); node.classList.toggle("bad", !v.ok);
+    node.textContent = (v.ok ? "✓ Found word for word in the paper's text. Checked by code in your browser just now" : "✗ Not in the paper's text, so the agent's verdict does not count. Checked by code in your browser just now") + (r.agent.kind === "paper" ? " (text.json)." : " (Europe PMC).");
+  } catch { /* keep the stored line */ }
+}
+
+export function sourceText(r) {
+  const k = r.agent.kind === "paper" ? r.agent.text : "lib:" + r.agent.id;
+  if (!App.sources.has(k)) {
+    const p = r.agent.kind === "paper" ? getJson(r.agent.text).then(plain) : readPaper(r.agent.id).then((x) => (x ? plain(x) : ""));
+    App.sources.set(k, p.catch((e) => { App.sources.delete(k); throw e; }));
+  }
+  return App.sources.get(k);
+}
+
+export function renderAll() { renderHead(); renderStrip(); renderReader(); renderDetail(); }
+
+export function select(n, { scroll = true } = {}) {
+  App.selected = +n;
+  for (const x of document.querySelectorAll(".cite.on, .cell.on")) x.classList.remove("on");
+  for (const x of document.querySelectorAll('[data-n="' + n + '"].cite, [data-n="' + n + '"].cell')) x.classList.add("on");
+  renderDetail();
+  $("#detail").classList.add("open");
+  const m = document.querySelector('.cite[data-n="' + n + '"]');
+  if (scroll && m) m.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+// ---------- the checker agent (browser runtime, visitor's own key) ----------
+export async function bootAgent() {
+  if (App.engine) return App.engine;
+  if (App.booting) return App.booting;
+  App.booting = (async () => {
+    const base = new URL("./", location.href).href;
+    const { boot } = await import("./runtime/index.js");
+    const rec = window.__ATS_RECORDER__;
+    const booted = await boot("#agent-app", { originUrl: base, sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", base).href,
+      ...(rec ? { byokKey: rec.key, router: rec.router, model: rec.model } : {}) });
+    const e = booted.engine;
+    App.engine = e;
+    // Keep each paper agent's whole answer, so the verdict is set from what the paper said,
+    // not from the checker model's retelling of it.
+    const resolve = e.resolveRemote.bind(e);
+    e.resolveRemote = async (...a) => {
+      const s = await resolve(...a);
+      if (!s.__ats) {
+        s.__ats = true;
+        const invoke = s.invoke.bind(s);
+        s.invoke = async (req, o) => {
+          const out = await invoke(req, o);
+          const text = typeof out === "string" ? out : out?.text ?? "";
+          App.replies.set(s.base + "/" + s.network.name, { text, request: req?.user_message?.text || "" });
+          return out;
+        };
+      }
+      return s;
+    };
+    // Name the paper on the consent card instead of the slot.
+    const consent = e.onConsent;
+    e.onConsent = (info) => {
+      if (info?.peerLabel === "cited_paper" && App.pending) info = { ...info, peerLabel: "Agent of “" + App.pending.title.slice(0, 70) + (App.pending.title.length > 70 ? "…" : "") + "”" };
+      return rec ? "always" : consent ? consent(info) : "allow";
+    };
+    const needsKey = !e.mockLLM && (!e.byokKey || e.byokKey === "demo");
+    $("#agent-status").textContent = needsKey ? "Add your own AI provider key in ⚙ AI model settings below. It stays in this browser; checks run here, on your key." : "Ready. Click “Ask this paper live” on any citation, or type a request.";
+    return e;
+  })();
+  try { return await App.booting; } catch (err) { App.booting = null; $("#agent-status").textContent = "The checker agent could not load: " + err.message; throw err; }
+}
+
+export function openAgent() {
+  document.body.classList.add("agent-open");
+  $("#agent").setAttribute("aria-hidden", "false");
+  return bootAgent();
+}
+
+async function ask(n, rid) {
+  const e = await openAgent();
+  const needsKey = !e.mockLLM && (!e.byokKey || e.byokKey === "demo");
+  if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return; }
+  const r = App.paper.refs[rid];
+  const input = $("#ns-input"); const send = $("#ns-send");
+  if (!input || !send) return;
+  input.value = "Check citation " + n + ", reference " + (r.label || rid) + ".";
+  send.click();
+}
+
+// ---------- actions the checker agent calls (see checker-actions.js) ----------
+function findRef(c, ref) {
+  const want = String(ref ?? "").trim().replace(/^\[|\]$/g, "");
+  if (!want) return c.refs.length === 1 ? c.refs[0] : null;
+  return c.refs.find((rid) => rid === want || App.paper.refs[rid]?.label === want) || null;
+}
+
+export async function getCitation({ citation, reference }) {
+  if (!App.paper) return { ok: false, reason: "No paper is open on the page yet." };
+  const c = App.paper.citations.find((x) => x.n === +citation);
+  if (!c) return { ok: false, reason: "There is no citation " + citation + ". This paper has citations 1 to " + App.paper.citations.length + "." };
+  const refs = c.refs.map((rid) => ({ reference: App.paper.refs[rid].label || rid, title: App.paper.refs[rid].title, has_agent: !!App.paper.refs[rid].agent }));
+  const rid = findRef(c, reference);
+  if (!rid) return { ok: false, reason: "Citation " + c.n + " cites " + refs.length + " references. Say which one to check.", citation: c.n, sentence: c.sentence, references: refs };
+  const r = App.paper.refs[rid];
+  if (!r.agent) return { ok: false, reason: "Reference " + (r.label || rid) + " has no PMCID, PMID or DOI, so no agent can be found for it.", citation: c.n, sentence: c.sentence };
+  const request = claimRequest(c.sentence, r.agent.kind === "library" ? r.agent.id : "");
+  const e = App.engine;
+  e.top.network.setLink("cited_paper", r.agent.url);
+  e.runtimeAllowedPeers.add(new URL(r.agent.url).origin);
+  App.replies.delete(r.agent.url);
+  App.pending = { n: c.n, rid, url: r.agent.url, request, title: r.title || r.label };
+  select(c.n, { scroll: false });
+  return { ok: true, citation: c.n, section: c.section, sentence: c.sentence, reference: r.label || rid, paper: r.title, year: r.year,
+    agent: shortUrl(r.agent.url), agent_kind: r.agent.kind === "paper" ? "the paper's own agent" : "the open-access library agent", request };
+}
+
+export async function recordVerdict({ citation, reference }) {
+  const c = App.paper?.citations.find((x) => x.n === +citation);
+  const rid = c && findRef(c, reference);
+  if (!c || !rid) return { ok: false, reason: "Unknown citation or reference. Call website_get_citation first." };
+  const r = App.paper.refs[rid];
+  const got = App.replies.get(r.agent?.url);
+  if (!got) return { ok: false, reason: "No answer from that paper's agent arrived in this message. Call website_get_citation, then cited_paper, then this." };
+  const ans = parseAnswer(got.text);
+  let src = "";
+  try { src = await sourceText(r); } catch { src = ""; }
+  const d = decide(ans, src);
+  const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
+    reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || "your model", at: new Date().toISOString(), recorded: false };
+  App.results.set(App.key(c.n, rid), res);
+  renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
+  return { ok: true, label: LABELS[d.label].name, reason: d.reason, quote: d.quoteOk ? res.quote : "", paper: r.title, agent_said: ans.verdict || "no clear verdict" };
+}
+
+export function listCitations() {
+  const out = App.paper.citations.map((c) => ({ citation: c.n, section: c.section, status: LABELS[sentenceStatus(c)].name, references: c.refs.map((r) => App.paper.refs[r].label || r).join(", "), sentence: c.sentence.slice(0, 160) }));
+  return { paper: App.paper.meta.title, counts: counts(), citations: out.slice(0, 120) };
+}
+
+// ---------- the measurement (numbers.json, written by eval/score.mjs) ----------
+const COND = {
+  title: "Model sees the claim and the cited paper's title",
+  full: "Model reads the whole abstract in one prompt",
+  full_gated: "Same, plus our quote check",
+  agent: "Paper agent + quote check (this site)",
+};
+async function renderProof() {
+  let n;
+  try { n = await getJson("data/numbers.json"); } catch { $("#proof-lead").textContent = "The measurement could not be loaded."; return; }
+  const c = n.conditions; const pct = (x) => Math.round(x * 1000) / 10 + "%";
+  const bars = (metric, title, lowerBetter) => '<h3>' + esc(title) + '</h3><div class="bars">' + Object.keys(COND).filter((k) => c[k]).map((k) =>
+    '<span>' + esc(COND[k]) + '</span><span class="track"><span class="bar' + (k === "agent" ? " us" : "") + '" style="display:block;width:' + Math.max(1, c[k][metric] * 100) + '%"></span></span><span class="v">' + pct(c[k][metric]) + "</span>").join("") + "</div>" +
+    (lowerBetter ? '<p class="fine">Lower is better.</p>' : "");
+  $("#proof-lead").textContent = n.headline || "";
+  $("#proof-chart").innerHTML = bars("false_support_rate", "Says \u201Csupported\u201D when the paper does not support it", true) + bars("accuracy", "Right label (supported, contradicted, or not in the source)");
+  $("#proof-fine").innerHTML = esc(n.dataset) + ". Model " + esc(n.model) + ", same prompt rules in every condition. 95% intervals and the script: <a href=\"https://github.com/ToukoUrsin/ask-the-source/tree/main/eval\">eval/</a>.";
+}
+
+// ---------- start ----------
+function wire() {
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-ask], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
+    if (!t) return;
+    if (t.matches("[data-ask]")) return ask(+t.dataset.n, t.dataset.rid);
+    if (t.matches(".cite, .cell")) return select(+t.dataset.n, { scroll: t.matches(".cell") });
+    if (t.matches(".close")) return $("#detail").classList.remove("open");
+    if (t.matches("[data-open-agent]")) return openAgent();
+    if (t.matches("[data-close-agent]")) { document.body.classList.remove("agent-open"); $("#agent").setAttribute("aria-hidden", "true"); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    const t = ev.target.closest?.(".cite");
+    if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); select(+t.dataset.n, { scroll: false }); }
+  });
+  $("#open-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("#open-id").value.trim();
+    if (v) location.search = "?paper=" + encodeURIComponent(v);
+  });
+}
+
+async function start() {
+  wire();
+  const id = new URLSearchParams(location.search).get("paper");
+  try {
+    if (id) await loadLive(id); else await loadPrepared();
+    status("");
+    renderAll();
+    document.body.classList.add("ready");
+    renderProof();
+  } catch (err) {
+    status(err.message + " Try another PMCID, PMID or DOI, or go back to the example.");
+    document.body.classList.add("ready", "failed");
+  }
+}
+start();

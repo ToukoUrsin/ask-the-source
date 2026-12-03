@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask the Source · every citation, asked to the paper it cites</title>
+<meta name="description" content="Click a sentence in a real paper and the paper it cites answers for itself, through its own agent, with a quote that code checks word for word.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<link rel="preload" href="data/flagship.json" as="fetch" crossorigin>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="./" aria-label="Ask the Source, home"><span class="dot" aria-hidden="true"></span>Ask the Source</a>
+  <form id="open-form" class="open" role="search">
+    <label for="open-id" class="sr">Open any open-access paper by PMCID, PMID or DOI</label>
+    <input id="open-id" name="paper" placeholder="Check any paper: PMCID, PMID or DOI" autocomplete="off" spellcheck="false">
+    <button type="submit">Open</button>
+  </form>
+  <nav aria-label="Sections"><a href="#how">How it works</a><a href="#proof">Measured</a><a href="https://toukoursin.github.io/ask-the-source/">Paper agents</a><button type="button" class="agent-btn" data-open-agent>Checker agent</button></nav>
+</header>
+
+<main>
+  <p id="load-status" class="load-status" role="status" hidden></p>
+  <section class="hero" aria-labelledby="paper-title">
+    <div class="paper">
+      <p class="eyebrow" id="paper-kind">A real review, checked by the papers it cites</p>
+      <h1 id="paper-title">Loading the paper…</h1>
+      <p class="byline" id="paper-byline"></p>
+      <p class="headline" id="headline"></p>
+      <div class="strip" id="strip" aria-label="Every citing sentence, in order. Click one to see it."></div>
+      <ul class="legend" aria-label="Colours">
+        <li><i class="sw s-supported"></i>Supported</li><li><i class="sw s-not_found"></i>Not in the source</li><li><i class="sw s-contradicted"></i>Contradicted</li><li><i class="sw s-unavailable"></i>Can't check</li><li><i class="sw s-unchecked"></i>Not checked yet</li>
+      </ul>
+      <p class="run-note" id="run-note"></p>
+      <article class="reader" id="reader" aria-label="The paper's text. Highlighted sentences cite other papers."></article>
+    </div>
+    <aside class="detail" id="detail" aria-live="polite" aria-label="The selected citation"></aside>
+  </section>
+
+  <section id="how" class="band">
+    <h2>How a citation gets checked</h2>
+    <ol class="steps">
+      <li><b>This page runs a checker agent in your browser.</b> It is an agentic website: its manifest and network are public, and it runs on your own AI key. Nothing goes to a server of ours.</li>
+      <li><b>Each cited paper has its own agent on another site.</b> The page finds it by the paper's PMCID, PMID or DOI in an open index, links it like a hyperlink, and asks you on a consent card before contacting that site. Papers without one are answered by an open-access library agent.</li>
+      <li><b>The paper's agent answers only from its own text.</b> It searches the paper and replies with a verdict and one sentence copied from it.</li>
+      <li><b>Code, not a model, sets the colour.</b> The page checks the quote word for word against the paper's text. No quote found, no "supported".</li>
+    </ol>
+    <p class="fine">Paper agents: <a href="https://toukoursin.github.io/ask-the-source/">toukoursin.github.io/ask-the-source</a>, made with the open <a href="#kit">agentify-paper kit</a>. They are unofficial: generated from open-access texts in Europe PMC, not run by the papers' authors.</p>
+  </section>
+
+  <section id="proof" class="band">
+    <h2>Measured on SciFact</h2>
+    <p class="lead" id="proof-lead">Loading the measurements…</p>
+    <div id="proof-chart" class="chart"></div>
+    <p class="fine" id="proof-fine"></p>
+  </section>
+
+  <section id="kit" class="band">
+    <h2>Give your paper an agent</h2>
+    <p>One command turns any open-access paper into an agent site that other sites' agents can ask. Host it on GitHub Pages or any static host.</p>
+    <pre><code>node kit/agentify-paper.mjs PMC10057489 --out site --url https://you.github.io/papers/</code></pre>
+    <p class="fine">Or run the repository's GitHub Action with a list of IDs. Each paper gets <code>agent-manifest.json</code>, <code>paper.network.json</code>, its text and an action bridge, so the agent is reachable at <code>&lt;your url&gt;/&lt;PMCID&gt;/paper</code>.</p>
+  </section>
+</main>
+
+<aside id="agent" class="agent" aria-hidden="true" aria-label="Checker agent">
+  <div class="agent-head"><p><b>Checker agent</b><span id="agent-status">Loading…</span></p><button type="button" class="close-agent" data-close-agent aria-label="Close the checker agent">×</button></div>
+  <div id="agent-app"></div>
+</aside>
+
+<footer class="foot">
+  <p>Built by Touko Ursin with AI agents (Claude). Code MIT. Runs on the agentic-web browser runtime (Apache 2.0). Paper texts from <a href="https://europepmc.org">Europe PMC</a> under their Creative Commons licences.</p>
+</footer>
+</body>
+</html>

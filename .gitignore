@@ -1,0 +1,10 @@
+node_modules/
+site/lib/
+site/runtime/
+site/.well-known/
+site/agent-mcp.json
+site/bridge/
+site/source_checker.network.json
+site/data/numbers.json
+_site/
+.env

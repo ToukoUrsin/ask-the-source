@@ -1,0 +1,10 @@
+:root{--ink:#16181d;--muted:#5d6470;--line:#e4e6ea;--bg:#fbfbfa;--accent:#2b5bd7;font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0}main{max-width:760px;margin:0 auto;padding:48px 20px 64px}
+.eyebrow{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+h1{font-size:28px;line-height:1.25;margin:0 0 8px;font-weight:650;text-wrap:balance}h2{font-size:18px;margin:40px 0 8px}
+.byline{color:var(--muted);margin:0 0 20px}.lead{font-size:17px;margin:0 0 24px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 24px;font-size:14px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:#f0f1f3;padding:2px 5px;border-radius:4px}
+a{color:var(--accent)}.note{font-size:13px;color:var(--muted);margin-top:40px}
+#agent-app{border:1px solid var(--line);border-radius:12px;background:#fff;min-height:420px;overflow:hidden}
+.papers{list-style:none;padding:0;margin:24px 0}.papers li{padding:10px 0;border-top:1px solid var(--line)}.papers span{display:block;font-size:13px;color:var(--muted)}

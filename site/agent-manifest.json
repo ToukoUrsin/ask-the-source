@@ -1,0 +1,80 @@
+{
+  "brand": "Ask the Source",
+  "networks": [
+    {
+      "name": "source_checker",
+      "front_man": "checker",
+      "hocon": "./source_checker.network.json",
+      "description": "Checks a paper's citations by asking each cited paper's own agent, then code on the page checks the quote.",
+      "tags": [
+        "agentified-website",
+        "citation-check"
+      ],
+      "sample_queries": [
+        "Check citation 12, reference 3.",
+        "Which citations have no supporting paper so far?",
+        "What does citation 7 say, and which papers does it cite?",
+        "Can you fix the paper or email its authors?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://toukoursin.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the paper agents in allowed_peers after the visitor agrees, plus page-local actions. The page links other paper agents only when an open index names them for a cited paper."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "source_checker",
+    "front_man": "checker",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d3fbf"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "source_checker",
+        "front_man": "checker",
+        "aliases": [
+          "source_checker",
+          "checker"
+        ],
+        "url": "source_checker"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./checker-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_citation",
+      "record_verdict",
+      "list_citations"
+    ]
+  }
+}

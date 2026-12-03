@@ -1,0 +1,2 @@
+# Papers that get their own agent on GitHub Pages (PMCID, PMID or DOI, one per line).
+PMC10057489
