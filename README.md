@@ -5,7 +5,7 @@ Every citation, asked to the paper it cites.
 Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with one sentence copied from its text. Code on the page then checks that sentence word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite.
 
 - Live: https://hk-cognizant-agenticweb.fly.dev
-- Paper agents (a second, separate site): https://toukoursin.github.io/ask-the-source/
+- Paper agents (a second, separate site): https://ask-the-source-papers.netlify.app/
 
 Built by Touko Ursin with AI agents (Claude).
 
@@ -23,7 +23,13 @@ Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic
 
 `eval/` runs the same model three ways on SciFact dev (expert-labelled claim and paper pairs): with the title only, reading the whole abstract in one prompt (the strongest naive baseline), and as a paper agent with search and the quote check. `eval/score.mjs` writes `numbers.json`, and the site reads every number from it.
 
-NUMBERS_PLACEHOLDER
+| Condition | Says "supported" wrongly (green) | Accuracy |
+|---|---|---|
+| Claim and title only | 14.4% (29/202) | 69.7% |
+| Whole abstract in one prompt (strongest baseline) | 2.5% (5/202) | 79.1% |
+| Paper agent + quote check (this site) | 2.5% (5/202) | 77.1% |
+
+The paper agent is as safe as reading the whole abstract and much safer than judging from the title, but it does not beat the whole-abstract prompt on accuracy (95% intervals overlap: 72.3%–81.2% vs 74.5%–83.1%). If "partly" also counts as supported, the false-support rate is 19.3% for the agent and 20.3% for the whole abstract. Model gpt-6-luna, code version `1ca8afde0a0b`, all numbers in `numbers.json`.
 
 ```
 HK_RELAY_TOKEN=... node eval/run.mjs <scifact_dir>   # resumable
@@ -36,7 +42,7 @@ node eval/score.mjs                                  # writes numbers.json
 node kit/agentify-paper.mjs PMC10057489 --out out --url https://you.github.io/papers/
 ```
 
-Only open-access papers with a Creative Commons licence are agentified. Or list IDs in `papers.txt` and run the `paper-agents` GitHub Action, which publishes to GitHub Pages.
+Only open-access papers with a Creative Commons licence are agentified. The live paper agents are the papers in `papers.txt`, built with this command and deployed as static files to Netlify. `.github/workflows/paper-agents.yml` runs the same command for GitHub Pages.
 
 ## Run locally
 
@@ -45,12 +51,12 @@ node scripts/build-site.mjs          # copies shared code and the runtime into s
 npx serve site                       # any static server
 ```
 
-The checker runs on the visitor's own model key (set in the agent panel). The live demo shows recorded runs made through the same pipeline, and "Ask this paper live" repeats a check in your browser.
+On the live site the page pays for a small model through a rate-limited route (`deploy/default.conf.template`), so a visitor needs no key; run locally, set your own key in the agent panel. The page opens with recorded runs made through the same pipeline, and "Ask this paper live" repeats any check in your browser.
 
 ## Limits
 
 - Paper agents are unofficial: they are generated from open-access texts, not run by the papers' authors.
-- Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks some true supports this way (see support recall above).
+- Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks 37.0% of expert-labelled supports as not fully supported (most of them "partly").
 - Only open-access full texts can be checked word for word. Others show "Can't check".
 
 ## Data and licences

@@ -40,6 +40,8 @@ function sharedFiles() {
   for (const f of ["paper-page.js", "kit.css"]) fs.copyFileSync(path.join(HERE, "site", f), path.join(OUT, "lib", f));
   write(path.join(OUT, ".nojekyll"), "");
   write(path.join(OUT, "links.json"), { networks: {} });
+  // Other sites' agents read these files from the browser: Netlify and similar hosts need CORS turned on (GitHub Pages sends it already).
+  write(path.join(OUT, "_headers"), "/*\n  Access-Control-Allow-Origin: *\n");
 }
 
 function manifest({ name, front, description, samples, module }) {

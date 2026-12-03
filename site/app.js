@@ -139,7 +139,7 @@ function refCard(c, rid) {
     '<p class="ref-title">' + (link ? '<a href="' + esc(link) + '">' + esc(r.title || "Untitled reference") + "</a>" : esc(r.title || "Untitled reference")) + "</p>";
   if (!r.agent) return h + '<p class="muted">No PMCID, PMID or DOI in the reference list, so no agent can be found for this paper.</p></article>';
   const folder = r.agent.url.replace(/[^/]+$/, "");
-  h += '<p class="agent">' + (r.agent.kind === "paper" ? "Its own agent" : "Library agent") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(r.agent.url)) + "</a></p>";
+  h += '<p class="agent">' + (r.agent.kind === "paper" ? "The paper's own agent" : "Open-access library agent") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(r.agent.url)) + "</a></p>";
   if (res) {
     if (res.quote) {
       h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
@@ -299,21 +299,27 @@ export function listCitations() {
 
 // ---------- the measurement (numbers.json, written by eval/score.mjs) ----------
 const COND = {
-  title: "Model sees the claim and the cited paper's title",
-  full: "Model reads the whole abstract in one prompt",
-  full_gated: "Same, plus our quote check",
-  agent: "Paper agent + quote check (this site)",
+  title: "Claim and the cited paper's title only",
+  full: "Whole abstract in one prompt (strongest baseline)",
+  agent: "Ask the paper's agent, then check the quote (this site)",
 };
 async function renderProof() {
   let n;
   try { n = await getJson("data/numbers.json"); } catch { $("#proof-lead").textContent = "The measurement could not be loaded."; return; }
-  const c = n.conditions; const pct = (x) => Math.round(x * 1000) / 10 + "%";
-  const bars = (metric, title, lowerBetter) => '<h3>' + esc(title) + '</h3><div class="bars">' + Object.keys(COND).filter((k) => c[k]).map((k) =>
-    '<span>' + esc(COND[k]) + '</span><span class="track"><span class="bar' + (k === "agent" ? " us" : "") + '" style="display:block;width:' + Math.max(1, c[k][metric] * 100) + '%"></span></span><span class="v">' + pct(c[k][metric]) + "</span>").join("") + "</div>" +
-    (lowerBetter ? '<p class="fine">Lower is better.</p>' : "");
-  $("#proof-lead").textContent = n.headline || "";
-  $("#proof-chart").innerHTML = bars("false_support_rate", "Says \u201Csupported\u201D when the paper does not support it", true) + bars("accuracy", "Right label (supported, contradicted, or not in the source)");
-  $("#proof-fine").innerHTML = esc(n.dataset) + ". Model " + esc(n.model) + ", same prompt rules in every condition. 95% intervals and the script: <a href=\"https://github.com/ToukoUrsin/ask-the-source/tree/main/eval\">eval/</a>.";
+  const c = n.conditions, a = n.conditions_partly_as_support || {};
+  const pct = (x) => (Math.round(x * 1000) / 10).toLocaleString("en", { minimumFractionDigits: 1 }) + "%";
+  const ci = (v) => pct(v[0]) + "–" + pct(v[1]);
+  const bars = (metric, title, note) => "<h3>" + esc(title) + '</h3><div class="bars">' + Object.keys(COND).filter((k) => c[k]).map((k) =>
+    "<span>" + esc(COND[k]) + '</span><span class="track"><span class="bar' + (k === "agent" ? " us" : "") + '" style="width:' + Math.max(0.6, c[k][metric] * 100) + '%"></span></span><span class="v">' + pct(c[k][metric]) + "</span>").join("") + "</div>" +
+    (note ? '<p class="fine">' + note + "</p>" : "");
+  $("#proof-lead").textContent = "A green mark was wrong for " + c.agent.false_support + " of " + c.agent.not_supported_pairs + " claim–paper pairs where the paper does not support the claim (" + pct(c.agent.false_support_rate) +
+    "). Judging from the title alone, the same model said “supported” wrongly " + pct(c.title.false_support_rate) + " of the time. Asking the paper's agent was as safe as reading the whole abstract (" + pct(c.full.false_support_rate) + "), and every green carries a quote that you can check.";
+  $("#proof-chart").innerHTML =
+    bars("false_support_rate", "Says “supported” when the paper does not support it", "Lower is better. 95% intervals: " + Object.keys(COND).map((k) => esc(COND[k].split(" (")[0].toLowerCase()) + " " + ci(c[k].false_support_ci95)).join("; ") + ".") +
+    bars("accuracy", "Gives the expert's label (supported, contradicted, or not in the source)", "95% intervals: " + Object.keys(COND).map((k) => esc(COND[k].split(" (")[0].toLowerCase()) + " " + ci(c[k].accuracy_ci95)).join("; ") + ". The agent does not beat reading the whole abstract on accuracy; the intervals overlap.");
+  $("#proof-fine").innerHTML = esc(n.dataset) + ". Model " + esc(n.model) + ", same answer format in every condition, code version " + esc(n.code_version) + "." +
+    (a.agent ? " If a light-green “partly” also counts as supported, the false-support rate is " + pct(a.agent.false_support_rate) + " for the agent and " + pct(a.full.false_support_rate) + " for the whole abstract: SciFact's claims are single findings, so “partly” usually means not supported." : "") +
+    ' Script and raw answers: <a href="https://github.com/ToukoUrsin/ask-the-source/tree/main/eval">eval/</a>.';
 }
 
 // ---------- start ----------

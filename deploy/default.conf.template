@@ -12,6 +12,7 @@ server {
   add_header Access-Control-Allow-Origin "*" always;
   add_header X-Content-Type-Options "nosniff" always;
   location ~* \.(js|css|svg)$ { add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
+  location ~* \.mjs$ { types {} default_type application/javascript; add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
   location /data/ { add_header Access-Control-Allow-Origin "*" always; add_header Cache-Control "public, max-age=300"; }
 
   # The publisher-funded model router (agent-manifest.json llm_router.publisher_funded):

@@ -26,7 +26,7 @@
     "note": "This site pays for a small model (rate-limited per visitor) so anyone can run a check. Add your own key to use your own provider instead."
   },
   "allowed_peers": [
-    "https://toukoursin.github.io"
+    "https://ask-the-source-papers.netlify.app"
   ],
   "peer_policy": {
     "mode": "closed",

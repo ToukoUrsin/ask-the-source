@@ -1,0 +1,155 @@
+{
+  "code_version": "1ca8afde0a0b",
+  "dataset": "SciFact dev (Wadden et al. 2020, AllenAI, CC BY-NC 2.0): 340 claim-paper pairs from real citation sentences, labelled by experts",
+  "model": "gpt-6-luna",
+  "conditions": {
+    "title": {
+      "n": 340,
+      "accuracy": 0.697,
+      "accuracy_ci95": [
+        0.646,
+        0.743
+      ],
+      "false_support_rate": 0.144,
+      "false_support": 29,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.102,
+        0.199
+      ],
+      "support_recall": 0.652,
+      "support_precision": 0.756,
+      "flipped": 11
+    },
+    "full": {
+      "n": 340,
+      "accuracy": 0.791,
+      "accuracy_ci95": [
+        0.745,
+        0.831
+      ],
+      "false_support_rate": 0.025,
+      "false_support": 5,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.011,
+        0.057
+      ],
+      "support_recall": 0.681,
+      "support_precision": 0.949,
+      "flipped": 6
+    },
+    "full_gated": {
+      "n": 340,
+      "accuracy": 0.791,
+      "accuracy_ci95": [
+        0.745,
+        0.831
+      ],
+      "false_support_rate": 0.025,
+      "false_support": 5,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.011,
+        0.057
+      ],
+      "support_recall": 0.681,
+      "support_precision": 0.949,
+      "flipped": 6
+    },
+    "agent": {
+      "n": 340,
+      "accuracy": 0.771,
+      "accuracy_ci95": [
+        0.723,
+        0.812
+      ],
+      "false_support_rate": 0.025,
+      "false_support": 5,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.011,
+        0.057
+      ],
+      "support_recall": 0.63,
+      "support_precision": 0.946,
+      "flipped": 5
+    }
+  },
+  "conditions_partly_as_support": {
+    "title": {
+      "n": 340,
+      "accuracy": 0.694,
+      "accuracy_ci95": [
+        0.643,
+        0.741
+      ],
+      "false_support_rate": 0.252,
+      "false_support": 51,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.198,
+        0.317
+      ],
+      "support_recall": 0.768,
+      "support_precision": 0.675,
+      "flipped": 16
+    },
+    "full": {
+      "n": 340,
+      "accuracy": 0.815,
+      "accuracy_ci95": [
+        0.77,
+        0.852
+      ],
+      "false_support_rate": 0.203,
+      "false_support": 41,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.153,
+        0.264
+      ],
+      "support_recall": 0.92,
+      "support_precision": 0.756,
+      "flipped": 17
+    },
+    "full_gated": {
+      "n": 340,
+      "accuracy": 0.815,
+      "accuracy_ci95": [
+        0.77,
+        0.852
+      ],
+      "false_support_rate": 0.198,
+      "false_support": 40,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.149,
+        0.258
+      ],
+      "support_recall": 0.913,
+      "support_precision": 0.759,
+      "flipped": 17
+    },
+    "agent": {
+      "n": 340,
+      "accuracy": 0.821,
+      "accuracy_ci95": [
+        0.776,
+        0.858
+      ],
+      "false_support_rate": 0.193,
+      "false_support": 39,
+      "not_supported_pairs": 202,
+      "false_support_ci95": [
+        0.145,
+        0.253
+      ],
+      "support_recall": 0.928,
+      "support_precision": 0.766,
+      "flipped": 15
+    }
+  },
+  "agent_quote_rejections": 0,
+  "agent_mean_searches": 2.4
+}
