@@ -2,7 +2,7 @@
 
 Every citation, asked to the paper it cites.
 
-Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with one sentence copied from its text. Code on the page then checks that sentence word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite. Grey means it can't be checked: no ID, no open text, or only an abstract that does not state it.
+Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with a short quote copied from its text. Code on the page then checks that quote word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite. Grey means it can't be checked: no ID, no open text, or only an abstract that does not state it.
 
 - Live: https://hk-cognizant-agenticweb.fly.dev
 - Paper agents (a second, separate site): https://ask-the-source-papers.netlify.app/
@@ -58,7 +58,10 @@ On the live site the page pays for a small model through a rate-limited route (`
 - Paper agents are unofficial: they are generated from open-access texts, not run by the papers' authors.
 - Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks 37.0% of expert-labelled supports as not fully supported (most of them "partly").
 - When a cited paper's full text is not open, the library agent reads its abstract. A quote found there still counts, and the page says it came from the abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
-- Checks run one citation at a time. The example review comes fully checked; on a paper you open, each check takes about 10 s with a paper's own agent and up to 2 minutes with the library agent (Europe PMC is slow).
+- Checks run one reference at a time. "Check all" runs every unchecked one in a row (one "Always allow" covers them). Each takes about 10 s with a paper's own agent and up to 2 minutes with the library agent (Europe PMC is slow). Live results stay in your browser across reloads.
+- Each request carries the sentence before the claim, for context, and says when the claim cites several papers at once. A paper cited for one part of a split citation ("…respectively") is still only "partly".
+- A quote proves the paper says something, not that the agent judged it right. The agent can call a claim "partly" while its own WHY says the key part is not there; open "Exact request and answer" to see its reasoning. On SciFact, counting "partly" as supported raises false support to 19.3%.
+- The example's headline is the tool's reading, not a verdict on the review's authors: many checks read only an abstract (the page counts them), and the agent under-calls support (above).
 - In the SciFact run the quote check rejected no answer: every quote the agent gave was in the text. Here it is a guarantee that each green has a real quote, not a filter that changed the score.
 - References with no PMCID, PMID or DOI in the paper's own list get the PMID that Europe PMC matched for the same position, when it has one.
 - The network's `model_name` is only the default for a visitor's own key. The site's paid route always runs gpt-6-luna.

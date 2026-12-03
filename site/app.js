@@ -22,7 +22,7 @@ export const LABELS = {
 
 export const App = {
   paper: null, results: new Map(), run: null, selected: null, engine: null, booting: null,
-  replies: new Map(), sources: new Map(), kinds: new Map(), pending: null, live: false, lastAsk: 0,
+  replies: new Map(), sources: new Map(), kinds: new Map(), pending: null, live: false, lastAsk: 0, prev: new Map(), batch: null, liveId: "",
   key: (n, rid) => n + "|" + rid,
 };
 
@@ -34,10 +34,29 @@ async function loadPrepared() {
   App.paper = paper; App.run = run;
   for (const [k, v] of Object.entries(run?.results || {})) App.results.set(k, { ...v, recorded: true });
   App.selected = run?.featured || paper.citations[0]?.n;
+  findPrev();
+}
+
+// The sentence before each citing sentence, sent along as context ("This was shown by [4]" needs it).
+function findPrev() {
+  for (const s of App.paper.sections) for (const p of s.paragraphs) {
+    let last = "";
+    for (const x of p) { if (x.n && last) App.prev.set(x.n, last); last = ((x.text || "").trim().split(/(?<=[.!?])\s+(?=[A-Z(])/).pop() || ""); }
+  }
+}
+
+// Live checks on a live paper survive a reload: they are kept in this browser only.
+const storeKey = () => "ats:v1:" + App.liveId;
+function saveLive() {
+  if (!App.live) return;
+  try { localStorage.setItem(storeKey(), JSON.stringify([...App.results].filter(([, v]) => !v.recorded))); } catch { /* storage full or blocked */ }
+}
+function restoreLive() {
+  try { for (const [k, v] of JSON.parse(localStorage.getItem(storeKey()) || "[]")) App.results.set(k, v); } catch { /* ignore */ }
 }
 
 async function loadLive(id) {
-  App.live = true;
+  App.live = true; App.liveId = id.trim().toLowerCase();
   status("Looking the paper up in Europe PMC…");
   const info = await lookup(id);
   if (!info) throw new Error("Europe PMC does not know " + id + ".");
@@ -60,6 +79,7 @@ async function loadLive(id) {
   }
   if (!App.paper.citations.length) throw new Error("No citing sentences found in this paper's text.");
   App.selected = App.paper.citations[0].n;
+  findPrev(); restoreLive();
 }
 
 function status(text) { const el = $("#load-status"); if (el) { el.textContent = text || ""; el.hidden = !text; } }
@@ -79,7 +99,11 @@ export function sentenceStatus(c) {
 
 function counts() {
   const c = { supported: 0, partial: 0, not_found: 0, contradicted: 0, unavailable: 0, unchecked: 0 };
-  for (const x of App.paper.citations) c[sentenceStatus(x)]++;
+  c.partialAbstract = 0;
+  for (const x of App.paper.citations) {
+    const s = sentenceStatus(x); c[s]++;
+    if (s === "partial" && x.refs.every((r) => { const v = App.results.get(App.key(x.n, r)); return !v || v.label !== "partial" || v.basis === "abstract"; })) c.partialAbstract++;
+  }
   return c;
 }
 
@@ -95,19 +119,21 @@ function renderHead() {
   const c = counts();
   const checked = c.supported + c.partial + c.not_found + c.contradicted;
   const h = $("#headline");
-  if (checked) {
-    const bad = c.not_found + c.contradicted;
+  const bad = c.not_found + c.contradicted;
+  const sub = () => '<span class="sub">' + [[c.supported, "fully"], [c.partial, "in part" + (c.partialAbstract ? " (" + c.partialAbstract + " read from an abstract only)" : "")], [c.not_found, "not in the source"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>" + batchBar(c);
+  if (checked >= 5) {
     h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are fully backed by a paper they cite. " + c.partial + " more only in part." +
-      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not backed.</span>" : "") +
-      '<span class="sub">' + [[c.supported, "fully"], [c.partial, "in part"], [c.not_found, "not in the source"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>";
+      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not backed.</span>" : "") + sub();
+  } else if (checked) {
+    h.innerHTML = '<span class="big">' + checked + " of " + App.paper.citations.length + "</span> citing sentences checked so far. Check more for a fair picture." + sub();
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
-      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>";
+      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>" + batchBar(c);
   }
   for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
   $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
-    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." + (run.basis_rule ? " Where only an abstract was open and it did not state the claim, the mark is grey (can't check), not orange." : "") : "";
+    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." + (run.request_rule ? " Each request carried the sentence before the claim, for context." : "") + (run.basis_rule ? " Where only an abstract was open and it did not state the claim, the mark is grey (can't check), not orange." : "") : "";
 }
 
 function renderStrip() {
@@ -259,16 +285,59 @@ export function openAgent() {
 }
 
 async function ask(n, rid) {
+  if (App.batch) return;
   if (Date.now() - App.lastAsk < 4000) return; // one ask per click, even on a double click
   App.lastAsk = Date.now();
+  await runOne(n, rid);
+}
+
+// One check: a reference whose text the library cannot open is marked grey in code, without a model call.
+// Each check starts a fresh chat, so one paper's answer never leaks into the next request.
+async function runOne(n, rid) {
   const e = await openAgent();
   const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
-  if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return; }
+  if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return false; }
   const r = App.paper.refs[rid];
+  if (r.agent?.kind === "library") {
+    let text = null;
+    try { text = await sourceText(r); } catch { text = null; }
+    if (text === "") {
+      App.results.set(App.key(n, rid), { label: "unavailable", reason: "Europe PMC has no open text or abstract for this paper", basis: "none", quote: "", why: "", reply: "", request: "", agent: r.agent.url, model: "no model needed", at: new Date().toISOString(), recorded: false });
+      saveLive(); renderHead(); renderStrip(); renderReader(); select(n, { scroll: false });
+      return true;
+    }
+  }
+  const nc = $("#ns-newchat"); if (nc) nc.click();
   const input = $("#ns-input"); const send = $("#ns-send");
-  if (!input || !send) return;
+  if (!input || !send) return false;
   input.value = "Check citation " + n + ", reference " + (r.label || rid) + ".";
   send.click();
+  return true;
+}
+
+// Check every unchecked reference on the page, one after another. "Always allow" on the first consent card covers the rest.
+function batchBar(c) {
+  if (App.batch) return '<span class="batch">Checking ' + App.batch.at + " of " + App.batch.total + "… <button type=\"button\" data-batch>Stop</button></span>";
+  const todo = openPairs().length;
+  return todo ? '<span class="batch"><button type="button" data-batch>Check all ' + todo + " unchecked references</button> one after another, about 10 to 60 s each.</span>" : "";
+}
+function openPairs() {
+  return App.paper.citations.flatMap((c) => c.refs.filter((r) => App.paper.refs[r]?.agent && !App.results.has(App.key(c.n, r))).map((r) => [c.n, r]));
+}
+async function checkAll() {
+  const todo = openPairs();
+  if (!todo.length) return;
+  App.batch = { at: 0, total: todo.length, stop: false };
+  try {
+    for (const [n, rid] of todo) {
+      if (App.batch.stop) break;
+      App.batch.at++; renderHead();
+      if (!(await runOne(n, rid))) break;
+      const t0 = Date.now();
+      while (!App.results.has(App.key(n, rid)) && Date.now() - t0 < 180000 && !App.batch.stop) await new Promise((ok) => setTimeout(ok, 700));
+      await new Promise((ok) => setTimeout(ok, 1500)); // let the agent finish its reply
+    }
+  } finally { App.batch = null; renderHead(); }
 }
 
 // ---------- actions the checker agent calls (see checker-actions.js) ----------
@@ -287,7 +356,9 @@ export async function getCitation({ citation, reference }) {
   if (!rid) return { ok: false, reason: "Citation " + c.n + " cites " + refs.length + " references. Say which one to check.", citation: c.n, sentence: c.sentence, references: refs };
   const r = App.paper.refs[rid];
   if (!r.agent) return { ok: false, reason: "Reference " + (r.label || rid) + " has no PMCID, PMID or DOI, so no agent can be found for it.", citation: c.n, sentence: c.sentence };
-  const request = claimRequest(c.sentence, r.agent.kind === "library" ? r.agent.id : "");
+  const request = claimRequest(c.sentence, r.agent.kind === "library" ? r.agent.id : "") +
+    (App.prev.get(c.n) ? "\nFor context only, the sentence before it: \"" + App.prev.get(c.n).replace(/⟦[^⟧]*⟧/g, "").slice(0, 400) + "\"" : "") +
+    (c.refs.length > 1 ? "\nThe claim cites " + c.refs.length + " works together, so this paper may be cited for only one part of it." : "");
   const e = App.engine;
   e.top.network.setLink("cited_paper", r.agent.url);
   e.runtimeAllowedPeers.add(new URL(r.agent.url).origin);
@@ -314,7 +385,7 @@ export async function recordVerdict({ citation, reference }) {
   if (basis === "abstract" && d.label === "not_found") { d.label = "unavailable"; d.reason = "only the abstract is open, and it does not state this"; }
   const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, basis, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
     reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
-  App.results.set(App.key(c.n, rid), res);
+  App.results.set(App.key(c.n, rid), res); saveLive();
   renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
   return { ok: true, label: LABELS[d.label].name, reason: d.reason, quote: d.quoteOk ? res.quote : "", paper: r.title, agent_said: ans.verdict || "no clear verdict" };
 }
@@ -352,8 +423,9 @@ async function renderProof() {
 // ---------- start ----------
 function wire() {
   document.addEventListener("click", (ev) => {
-    const t = ev.target.closest("[data-ask], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
+    const t = ev.target.closest("[data-ask], [data-batch], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
     if (!t) return;
+    if (t.matches("[data-batch]")) return App.batch ? (App.batch.stop = true) : checkAll();
     if (t.matches("[data-ask]")) return ask(+t.dataset.n, t.dataset.rid);
     if (t.matches(".cite, .cell")) return select(+t.dataset.n, { scroll: t.matches(".cell") });
     if (t.matches(".close")) return $("#detail").classList.remove("open");
@@ -368,7 +440,7 @@ function wire() {
     ev.preventDefault();
     const v = $("#open-id").value.trim();
     if (v) location.search = "?paper=" + encodeURIComponent(v);
-    else { status("Paste a PMCID, PMID or DOI first, for example PMC12855117."); $("#open-id").focus(); }
+    else { status("Paste a PMCID, PMID or DOI first, for example PMC12855117."); window.scrollTo({ top: 0 }); $("#open-id").focus(); }
   });
 }
 

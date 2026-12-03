@@ -45,7 +45,7 @@
     <ol class="steps">
       <li><b>This page runs a checker agent in your browser.</b> It is an agentic website: its manifest and network are public. The site pays for a small model through its own rate-limited route, so you need no key. Add your own key in ⚙ AI model settings to use your model instead; your key then goes only to the provider you pick.</li>
       <li><b>Each cited paper has its own agent on another site.</b> The page finds it by the paper's PMCID, PMID or DOI in an open index, links it like a hyperlink, and asks you on a consent card before contacting that site. Papers without one are answered by a library agent that reads Europe PMC: the full text when it is open, otherwise the abstract.</li>
-      <li><b>The paper's agent answers only from its own text.</b> It searches the paper and replies with a verdict and one sentence copied from it.</li>
+      <li><b>The paper's agent answers only from its own text.</b> It searches the paper and replies with a verdict and a short quote copied from it. The page also sends the sentence before the claim, for context, and says when the claim cites several papers at once.</li>
       <li><b>Code, not a model, sets the colour.</b> The page checks the quote word for word against the paper's text. No quote found, no "supported". When only the abstract is open and it does not state the claim, the mark is grey: can't check.</li>
     </ol>
     <p class="fine">Paper agents: <a href="https://ask-the-source-papers.netlify.app/">ask-the-source-papers.netlify.app</a>, made with the open <a href="#kit">agentify-paper kit</a>. They are unofficial: generated from open-access texts in Europe PMC, not run by the papers' authors.</p>
