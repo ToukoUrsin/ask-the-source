@@ -63,8 +63,10 @@ On the live site the page pays for a small model through a rate-limited route (`
 - A quote proves the paper says something, not that the agent judged it right. The agent can call a claim "partly" while its own WHY says the key part is not there; open "Exact request and answer" to see its reasoning. On SciFact, counting "partly" as supported raises false support to 19.3%.
 - The example's headline is the tool's reading, not a verdict on the review's authors: many checks read only an abstract (the page counts them), and the agent under-calls support (above).
 - In the SciFact run the quote check rejected no answer: every quote the agent gave was in the text. Here it is a guarantee that each green has a real quote, not a filter that changed the score.
-- References with no PMCID, PMID or DOI in the paper's own list get the PMID that Europe PMC matched for the same position, when it has one.
-- The network's `model_name` is only the default for a visitor's own key. The site's paid route always runs gpt-6-luna.
+- The site's paid route runs gpt-6-luna. With your own key, you pick the model in settings.
+- Verdicts can change between runs: the model is sampled. In the example, citation 9 is red in the recorded run and came back "partly" when judges re-ran it live. Re-run any citation to see.
+- Paper agents search the paper's body text; tables are not included yet, so a claim that rests on a table number can come back "partly".
+- References are matched to papers by the IDs in the reference list. When an ID is missing, the page takes Europe PMC's match only if the titles agree.
 
 ## Data and licences
 

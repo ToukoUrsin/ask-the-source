@@ -34,7 +34,17 @@ async function loadPrepared() {
   App.paper = paper; App.run = run;
   for (const [k, v] of Object.entries(run?.results || {})) App.results.set(k, { ...v, recorded: true });
   App.selected = run?.featured || paper.citations[0]?.n;
-  findPrev();
+  App.liveId = "example";
+  findPrev(); restoreLive();
+}
+
+// Europe PMC's reference list is not always in the paper's order: only take its ID when the titles match.
+function sameTitle(a, b) {
+  const words = (s) => new Set(String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3));
+  const A = words(a), B = words(b);
+  if (A.size < 3 || B.size < 3) return false;
+  let hit = 0; for (const w of B) if (A.has(w)) hit++;
+  return hit / B.size >= 0.6;
 }
 
 // The sentence before each citing sentence, sent along as context ("This was shown by [4]" needs it).
@@ -48,18 +58,24 @@ function findPrev() {
 // Live checks on a live paper survive a reload: they are kept in this browser only.
 const storeKey = () => "ats:v1:" + App.liveId;
 function saveLive() {
-  if (!App.live) return;
   try { localStorage.setItem(storeKey(), JSON.stringify([...App.results].filter(([, v]) => !v.recorded))); } catch { /* storage full or blocked */ }
 }
 function restoreLive() {
-  try { for (const [k, v] of JSON.parse(localStorage.getItem(storeKey()) || "[]")) App.results.set(k, v); } catch { /* ignore */ }
+  try {
+    for (const [k, v] of JSON.parse(localStorage.getItem(storeKey()) || "[]")) {
+      const r = App.paper.refs[k.slice(k.indexOf("|") + 1)];
+      if (r?.agent && v.target === targetOf(r)) App.results.set(k, v); // only if it asked the same paper
+    }
+  } catch { /* ignore */ }
 }
+const targetOf = (r) => (r.agent.kind === "library" ? "lib:" + r.agent.id : r.agent.url);
 
 async function loadLive(id) {
   App.live = true; App.liveId = id.trim().toLowerCase();
   status("Looking the paper up in Europe PMC…");
   const info = await lookup(id);
   if (!info) throw new Error("Europe PMC does not know " + id + ".");
+  if (info.pmcid) App.liveId = info.pmcid.toLowerCase();
   if (!info.openAccess) throw new Error("“" + info.title + "” has no open-access full text in Europe PMC, so its citations cannot be read here.");
   status("Reading its full text and references…");
   const [xml, index] = await Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]);
@@ -71,7 +87,7 @@ async function loadLive(id) {
       const byOrder = new Map((await referenceIds(info.pmid)).map((x) => [x.order, x]));
       for (const r of missing) {
         const x = byOrder.get(r.order);
-        if (!x?.pmid || (r.year && x.year && r.year !== x.year)) continue;
+        if (!x?.pmid || (r.year && x.year && r.year !== x.year) || !sameTitle(r.title || r.text, x.title)) continue;
         r.pmid = x.pmid; r.idFrom = "Europe PMC's reference list"; if (!r.title) r.title = x.title;
         r.agent = agentFor(r, index);
       }
@@ -123,7 +139,8 @@ function renderHead() {
   const sub = () => '<span class="sub">' + [[c.supported, "fully"], [c.partial, "in part" + (c.partialAbstract ? " (" + c.partialAbstract + " read from an abstract only)" : "")], [c.not_found, "not in the source"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>" + batchBar(c);
   if (checked >= 5) {
     h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are fully backed by a paper they cite. " + c.partial + " more only in part." +
-      (bad ? ' <span class="flag">' + bad + (bad === 1 ? " is" : " are") + " not backed.</span>" : "") + sub();
+      (c.not_found ? ' <span class="flag">' + c.not_found + (c.not_found === 1 ? " is" : " are") + " not in the source.</span>" : "") +
+      (c.contradicted ? ' <span class="flag red">' + c.contradicted + " contradicted by the paper.</span>" : "") + sub();
   } else if (checked) {
     h.innerHTML = '<span class="big">' + checked + " of " + App.paper.citations.length + "</span> citing sentences checked so far. Check more for a fair picture." + sub();
   } else {
@@ -183,7 +200,9 @@ function refCard(c, rid) {
   if (!r.agent) return h + '<p class="muted">No PMCID, PMID or DOI in the reference list, so no agent can be found for this paper.</p></article>';
   const folder = r.agent.url.replace(/[^/]+$/, "");
   h += '<p class="agent">' + (r.agent.kind === "paper" ? "The paper's own agent" : "Library agent (reads Europe PMC)") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(folder)) + "</a>" + (r.idFrom ? " · ID from " + esc(r.idFrom) : "") + "</p>";
-  if (res) {
+  if (res?.noModel) {
+    h += '<p class="qcheck">' + esc(res.reason) + ".</p>";
+  } else if (res) {
     const where = res.basis === "abstract" ? "the paper's abstract (its full text is not open)" : "the paper's text";
     if (res.quote) {
       h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
@@ -302,7 +321,7 @@ async function runOne(n, rid) {
     let text = null;
     try { text = await sourceText(r); } catch { text = null; }
     if (text === "") {
-      App.results.set(App.key(n, rid), { label: "unavailable", reason: "Europe PMC has no open text or abstract for this paper", basis: "none", quote: "", why: "", reply: "", request: "", agent: r.agent.url, model: "no model needed", at: new Date().toISOString(), recorded: false });
+      App.results.set(App.key(n, rid), { label: "unavailable", reason: "Europe PMC has no open text or abstract for this paper, so no agent was asked", basis: "none", target: targetOf(r), noModel: true, quote: "", why: "", reply: "", request: "", agent: r.agent.url, model: "no model needed", at: new Date().toISOString(), recorded: false });
       saveLive(); renderHead(); renderStrip(); renderReader(); select(n, { scroll: false });
       return true;
     }
@@ -384,7 +403,7 @@ export async function recordVerdict({ citation, reference }) {
   // Not found in an abstract is not evidence the paper lacks it: the full text may say it.
   if (basis === "abstract" && d.label === "not_found") { d.label = "unavailable"; d.reason = "only the abstract is open, and it does not state this"; }
   const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, basis, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
-    reply: got.text, request: got.request, agent: r.agent.url, model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
+    reply: got.text, request: got.request, agent: r.agent.url, target: targetOf(r), model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
   App.results.set(App.key(c.n, rid), res); saveLive();
   renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
   return { ok: true, label: LABELS[d.label].name, reason: d.reason, quote: d.quoteOk ? res.quote : "", paper: r.title, agent_said: ans.verdict || "no clear verdict" };
@@ -447,6 +466,7 @@ function wire() {
 async function start() {
   wire();
   const id = new URLSearchParams(location.search).get("paper");
+  if (id) $("#paper-kind").textContent = "Opening a paper from Europe PMC…";
   try {
     if (id) await loadLive(id); else await loadPrepared();
     status("");

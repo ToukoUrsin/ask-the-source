@@ -11,9 +11,9 @@
         ]
     },
 
-    # Default model for a visitor's own key. The site's paid route (agent-manifest.json llm_router) always runs its own small model.
+    # The site's paid route (agent-manifest.json llm_router) runs gpt-6-luna. A visitor's own key uses the model they pick in settings.
     "llm_config": {
-        "model_name": "alibaba/qwen3.8-flash"
+        "model_name": "gpt-6-luna"
     },
 
     "max_steps": 10,

@@ -117,6 +117,7 @@ body.agent-open #agent{transform:none}
   .detail.open{transform:none}.detail .close{display:block}
   .bars{grid-template-columns:1fr 54px}.bars>span:nth-child(3n+1){grid-column:1/-1;margin-top:6px}
 }
+.headline .flag.red{color:var(--bad)}
 .headline .batch{display:block;font-size:14px;color:var(--muted);margin-top:10px;letter-spacing:0}
 .headline .batch button{font:inherit;font-size:14px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-right:6px;cursor:pointer;min-height:32px}
 .headline .batch button:hover{border-color:var(--ink2)}
