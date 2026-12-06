@@ -37,6 +37,15 @@
   <div class="section-head" id="paper">
     <h2>Check every citation in a paper</h2>
     <p>A real 2026 review, opened from Europe PMC. Each citing sentence is sent to the agent of the paper it cites. Or paste any open-access paper's PMCID, PMID, DOI or title above.</p>
+    <details class="ms" id="ms">
+      <summary>Reviewing a manuscript that is not published yet? Paste the draft</summary>
+      <form id="ms-form">
+        <textarea id="ms-text" rows="9" spellcheck="false" aria-label="Manuscript text" placeholder="Paste the text with numbered citations like [1] or [2,3], and the numbered reference list at the end under a line that says References."></textarea>
+        <p class="ms-note">The text stays in this browser. Each cited paper is found in Europe PMC by its DOI, PMID or title, and only a citing sentence is sent, after you agree, to that paper's agent. Numbered citations only.</p>
+        <p class="ms-error" id="ms-error" hidden></p>
+        <button type="submit" class="ms-go">Check this manuscript</button> <button type="button" id="ms-example" class="ms-ex">Try an example draft</button>
+      </form>
+    </details>
   </div>
   <section class="hero" aria-labelledby="paper-title">
     <div class="paper">

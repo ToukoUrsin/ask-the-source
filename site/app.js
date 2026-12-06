@@ -7,6 +7,7 @@ import { askPaper, trustChecks, agentText, europePmcCopy, VOTES } from "./check.
 import { lookup, fullTextXML, readPaper, sourceUrl, referenceIds, queryFor } from "./lib/europepmc.js";
 import { plain } from "./lib/jats.js";
 import { AGENTS_BASE, AGENTS_INDEX } from "./config.js";
+import { manuscriptXml, EXAMPLE } from "./manuscript.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -105,6 +106,40 @@ async function loadLive(id) {
   findPrev(); restoreLive();
 }
 
+// A pasted manuscript: read by the same code as a published paper; each reference is found in Europe PMC by its IDs or its title.
+async function loadManuscript(which) {
+  App.live = true; App.manuscript = true;
+  let text = "";
+  try { text = which === "example" ? EXAMPLE : sessionStorage.getItem("ats:manuscript") || ""; } catch { /* storage blocked */ }
+  if (!text.trim()) throw new Error("No manuscript text was found in this tab. Paste it again.");
+  const { xml } = manuscriptXml(text);
+  let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  App.liveId = "ms-" + (h >>> 0).toString(36);
+  const index = await getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }));
+  App.paper = citingPaper(xml, index);
+  if (!App.paper.citations.length) throw new Error("No citing sentences found in the text.");
+  const refs = Object.values(App.paper.refs); let done = 0, found = 0;
+  const words = (s) => new Set(String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3));
+  const close = (a, b) => { const A = words(a), B = words(b); if (A.size < 3 || B.size < 3) return false; let hit = 0; for (const w of A) if (B.has(w)) hit++; return hit / Math.min(A.size, B.size) >= 0.8; };
+  status("Finding the " + refs.length + " references in Europe PMC…");
+  const one = async (r) => {
+    try {
+      const info = r.agent && (r.pmcid || r.pmid) ? null : await lookup(r.doi || r.pmid || r.title);
+      if (info && (r.doi || close(r.title, info.title))) {
+        Object.assign(r, { pmcid: info.pmcid || r.pmcid, pmid: info.pmid || r.pmid, doi: info.doi || r.doi, title: info.title || r.title, year: r.year || info.year, idFrom: r.doi ? "its DOI" : "a title search in Europe PMC" });
+        if (!r.firstAuthor && info.authors) r.firstAuthor = String(info.authors).split(/[ ,]/)[0];
+        r.agent = agentFor(r, index);
+      }
+      if (r.agent) found++;
+    } catch { /* stays can't check */ }
+    status("Finding the references in Europe PMC… " + (++done) + " of " + refs.length);
+  };
+  const queue = [...refs]; await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); }));
+  App.msFound = { found, of: refs.length };
+  App.selected = App.paper.citations[0].n;
+  findPrev(); restoreLive();
+}
+
 function status(text) { const el = $("#load-status"); if (el) { el.textContent = text || ""; el.hidden = !text; } }
 
 const mirrorHtml = (t) => t?.mirror ? '<p class="qcheck' + (t.mirror.hit >= 0.9 * t.mirror.of ? " ok" : "") + '">' + (t.mirror.hit >= 0.9 * t.mirror.of ? "✓ " : "") + t.mirror.hit + " of " + t.mirror.of + " sentences of the agent's text are word for word in Europe PMC's own copy" + (t.mirror.hit >= 0.9 * t.mirror.of ? "." : ": its text differs from Europe PMC's current version.") + "</p>" : "";
@@ -141,7 +176,7 @@ function counts() {
 function renderHead() {
   const m = App.paper.meta;
   document.title = m.title + " · Ask the Source";
-  $("#paper-kind").textContent = App.live ? "A paper, opened live from Europe PMC" : "A real review, checked by the papers it cites";
+  $("#paper-kind").textContent = App.manuscript ? "A manuscript you pasted (not sent anywhere)" : App.live ? "A paper, opened live from Europe PMC" : "A real review, checked by the papers it cites";
   $("#paper-title").textContent = m.title;
   const by = [m.authors.slice(0, 3).join(", ") + (m.authors.length > 3 ? " et al." : ""), m.journal, m.year].filter(Boolean).join(" · ");
   const src = sourceUrl({ pmcid: m.ids.pmcid, pmid: m.ids.pmid, doi: m.ids.doi });
@@ -163,7 +198,7 @@ function renderHead() {
   }
   for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
-  $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
+  $("#run-note").innerHTML = App.live ? (App.manuscript ? "Pasted manuscript." : "Live paper.") + " Nothing recorded: every result here comes from a check you run." :
     run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + (run.batch ? ", " + run.batch.n + " references in " + Math.round(run.batch.ms / 1000) + " s with Check all" : "") + ". Click any sentence for the exact request, all 3 answers and the quote. Re-run any of them live." + (run.agree ? " The 3 answers agreed on " + run.agree.agree + " of " + run.agree.of + " references." : "") + " Where only an abstract was open and it did not state the claim, the mark is grey (can't check)." : "";
 }
 
@@ -632,6 +667,15 @@ function wire() {
     const t = ev.target.closest?.(".cite");
     if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); select(+t.dataset.n, { scroll: false }); }
   });
+  $("#ms-form")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("#ms-text").value;
+    if (!v.trim()) { $("#ms-text").focus(); return; }
+    try { manuscriptXml(v); } catch (err) { $("#ms-error").textContent = err.message; $("#ms-error").hidden = false; return; }
+    try { sessionStorage.setItem("ats:manuscript", v); } catch { /* storage blocked */ }
+    location.search = "?manuscript=pasted";
+  });
+  $("#ms-example")?.addEventListener("click", () => { location.search = "?manuscript=example"; });
   $("#open-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const v = $("#open-id").value.trim();
@@ -643,6 +687,23 @@ function wire() {
 async function start() {
   wire();
   const id = new URLSearchParams(location.search).get("paper");
+  const ms = !id && new URLSearchParams(location.search).get("manuscript");
+  if (ms) {
+    $("#cases").hidden = true;
+    $("#paper p").textContent = "A manuscript you pasted. Its text stays in this browser: only a citing sentence is sent, after you agree, to the agent of the paper it cites.";
+    $("#paper-kind").textContent = "Reading the manuscript…";
+    try {
+      await loadManuscript(ms);
+      $("#paper p").textContent += " References were found in Europe PMC by DOI, PMID or title (" + App.msFound.found + " of " + App.msFound.of + " found): check the matches in each card.";
+      status(""); renderAll(); document.body.classList.add("ready"); renderProof();
+    } catch (err) {
+      status(err.message);
+      $("#paper-title").textContent = "Couldn't read that manuscript";
+      $("#paper-kind").innerHTML = '<a href="./#paper">Go back and paste it again</a>';
+      document.body.classList.add("ready", "failed");
+    }
+    return;
+  }
   if (id) { $("#cases").hidden = true; $("#paper p").textContent = "Opened live from Europe PMC. Each citing sentence is sent to the agent of the paper it cites."; } else loadCases();
   if (id) $("#paper-kind").textContent = "Opening a paper from Europe PMC…";
   try {

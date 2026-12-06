@@ -171,3 +171,6 @@ body.failed .reader, body.failed .detail, body.failed .legend, body.failed .stri
 @media (min-width:1200px) and (max-width:1750px){body.agent-open .top nav a{display:none}}
 @media (max-width:900px){.top nav .agent-btn{order:-1;margin-left:0}}
 @media (max-width:900px){.top nav{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);padding-right:28px}}
+/* Pasted manuscript */
+.ms{margin-top:14px;max-width:760px}.ms summary{cursor:pointer;font-weight:600;color:var(--ink)}.ms textarea{width:100%;margin-top:10px;font:13px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1px solid #d6d3cd;border-radius:8px;background:#fff;box-sizing:border-box}
+.ms-note{font-size:13px;color:var(--ink2);margin:8px 0}.ms-error{color:var(--bad);font-size:14px}.ms-go{background:#111;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}.ms-ex{background:none;border:1px solid #c9c6c0;border-radius:8px;padding:8px 14px;cursor:pointer}
