@@ -8,3 +8,5 @@ site/source_checker.network.json
 site/data/numbers.json
 _site/
 .env
+.relay-token
+eval/ci/out/

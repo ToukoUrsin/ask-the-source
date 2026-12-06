@@ -25,10 +25,10 @@ export const FIND = { type: "function", function: { name: "website_find_passages
   parameters: { type: "object", properties: { query: { type: "string", description: "Words to look for, such as the key terms of the claim." } }, required: ["query"] } } };
 
 /** paper: {title, sections: [{name, sentences}]}. Returns {text, searches}. */
-export async function paperAgent(paper, claim, { k = 5 } = {}) {
+export async function paperAgent(paper, claim, { k = 5, request } = {}) {
   const passages = []; for (const s of paper.sections) passages.push(...windows(s.sentences, s.name));
   const index = buildIndex(passages);
-  const messages = [{ role: "system", content: paperAgentRules(paper.title) }, { role: "user", content: claimRequest(claim) }];
+  const messages = [{ role: "system", content: paperAgentRules(paper.title) }, { role: "user", content: request || claimRequest(claim) }];
   const searches = [];
   for (let step = 0; step < 5; step++) {
     const m = await chat(messages, step < 4 ? [FIND] : undefined);
