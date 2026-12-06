@@ -19,20 +19,35 @@
     <input id="open-id" name="paper" placeholder="Check a paper: PMCID, PMID or DOI" aria-label="Open any paper by PMCID, PMID or DOI" autocomplete="off" spellcheck="false">
     <button type="submit">Open</button>
   </form>
-  <nav aria-label="Sections"><a href="#how">How it works</a><a href="#proof">Accuracy</a><a href="https://ask-the-source-papers.netlify.app/">Paper agents</a><button type="button" class="agent-btn" data-open-agent>Checker agent</button></nav>
+  <nav aria-label="Sections"><a href="#cases">Cases</a><a href="#paper">Check a paper</a><a href="#proof">Accuracy</a><a href="#how">How it works</a><a href="https://ask-the-source-papers.netlify.app/">Paper agents</a><button type="button" class="agent-btn" data-open-agent>Checker agent</button></nav>
 </header>
 
 <main>
   <p id="load-status" class="load-status" role="status" hidden></p>
+  <section class="cases" id="cases" aria-labelledby="cases-h">
+    <p class="eyebrow">Real published citations · labels by the CITEINTEGRITY expert annotators · answers from the cited study's own agent</p>
+    <h1 id="cases-h">Two published papers cite the same study for opposite claims. The study's own agent says it backs neither.</h1>
+    <div class="pair" id="pair"><p class="muted">Loading the cases…</p></div>
+    <p class="score" id="score"></p>
+    <h2 class="cases-h2">More it caught in the test set</h2>
+    <div class="wall" id="wall-caught"></div>
+    <h2 class="cases-h2">Where it gets it wrong</h2>
+    <div class="wall" id="wall-wrong"></div>
+  </section>
+
+  <div class="section-head" id="paper">
+    <h2>Check every citation in a paper</h2>
+    <p>A real 2026 review, opened from Europe PMC. Each citing sentence is sent to the agent of the paper it cites. Or paste any open-access paper's PMCID, PMID or DOI above.</p>
+  </div>
   <section class="hero" aria-labelledby="paper-title">
     <div class="paper">
-      <h1 id="paper-title">Loading the paper…</h1>
+      <h2 id="paper-title" class="paper-title">Loading the paper…</h2>
       <p class="kind" id="paper-kind">A real review, checked by the papers it cites</p>
       <p class="byline" id="paper-byline"></p>
       <p class="headline" id="headline"></p>
       <div class="strip" id="strip" aria-label="Every citing sentence, in order. Click one to see it."></div>
       <ul class="legend" aria-label="Colours">
-        <li><i class="sw s-supported"></i>Supported</li><li><i class="sw s-partial"></i>Partly</li><li><i class="sw s-not_found"></i>Not in the source</li><li><i class="sw s-contradicted"></i>Contradicted</li><li><i class="sw s-unavailable"></i>Can't check</li><li><i class="sw s-unchecked"></i>Not checked yet</li>
+        <li><i class="sw s-supported"></i>Backed</li><li><i class="sw s-partial"></i>Loosely backed</li><li><i class="sw s-not_found"></i>Not backed</li><li><i class="sw s-contradicted"></i>Contradicted</li><li><i class="sw s-unavailable"></i>Can't check</li><li><i class="sw s-unchecked"></i>Not checked yet</li>
       </ul>
       <p class="run-note" id="run-note"></p>
       <article class="reader" id="reader" aria-label="The paper's text. Highlighted sentences cite other papers."></article>
@@ -43,16 +58,17 @@
   <section id="how" class="band">
     <h2>How a citation gets checked</h2>
     <ol class="steps">
-      <li><b>This page runs a checker agent in your browser.</b> It is an agentic website: its manifest and network are public. The site pays for a small model through its own rate-limited route, so you need no key. Add your own key in ⚙ AI model settings to use your model instead; your key then goes only to the provider you pick.</li>
-      <li><b>Each cited paper has its own agent on another site.</b> The page finds it by the paper's PMCID, PMID or DOI in an open index, links it like a hyperlink, and asks you on a consent card before contacting that site. Papers without one are answered by a library agent that reads Europe PMC: the full text when it is open, otherwise the abstract.</li>
-      <li><b>The paper's agent answers only from its own text.</b> It searches the paper and replies with a verdict and a short quote copied from it. The page also sends the sentence before the claim, for context, and says when the claim cites several papers at once.</li>
-      <li><b>Code, not a model, sets the colour.</b> The page checks the quote word for word against the paper's text. No quote found, no "supported". When only the abstract is open and it does not state the claim, the mark is grey: can't check.</li>
+      <li><b>Each cited paper has its own agent, on another site.</b> The page finds it by the paper's PMCID, PMID or DOI in an open index and asks you on a consent card before contacting that site. The agent reads its own paper's open text and nothing else. Papers without one are answered by a library agent that reads Europe PMC: the full text when it is open, otherwise the abstract.</li>
+      <li><b>The page asks it three times, in parallel.</b> Each answer says whether the paper backs what the sentence cites it for, with one sentence quoted from the paper. The page sends the citing sentence with the cited spot marked [this paper], the sentence before it, and a note when several works are cited together.</li>
+      <li><b>Code, not a model, sets the colour.</b> Each quote must be found word for word in the paper's text, or that answer does not count. The majority of the three answers decides, and the page shows how many agree.</li>
+      <li><b>Nothing rests on trusting the agent's site.</b> The open index publishes a SHA-256 of each paper agent's text, and the page checks the text it read against it. It then fetches Europe PMC's own copy of the paper itself and finds the quote there too. A quote missing from Europe PMC's copy does not count.</li>
+      <li><b>The site pays for a small model</b> through its own rate-limited route, so you need no key. Add your own key in ⚙ AI model settings to use your model instead; your key then goes only to the provider you pick.</li>
     </ol>
     <p class="fine">Paper agents: <a href="https://ask-the-source-papers.netlify.app/">ask-the-source-papers.netlify.app</a>, made with the open <a href="#kit">agentify-paper kit</a>. They are unofficial: generated from open-access texts in Europe PMC, not run by the papers' authors.</p>
   </section>
 
   <section id="proof" class="band">
-    <h2>Measured on SciFact</h2>
+    <h2>Measured on 606 real citations labelled by experts</h2>
     <p class="lead" id="proof-lead">Loading the measurements…</p>
     <div id="proof-chart" class="chart"></div>
     <p class="fine" id="proof-fine"></p>

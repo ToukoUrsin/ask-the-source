@@ -2,7 +2,8 @@
 // paper's own agent, and runs new checks through the checker agent on the visitor's own AI key.
 import { citingPaper, agentFor } from "./lib/citing.js";
 import { parseAnswer, decide, verifyQuote } from "./lib/textmatch.js";
-import { claimRequest } from "./lib/prompts.js";
+import { citationRequest } from "./lib/prompts.js";
+import { askPaper, trustChecks, agentText, europePmcCopy, VOTES } from "./check.js";
 import { lookup, fullTextXML, readPaper, sourceUrl, referenceIds } from "./lib/europepmc.js";
 import { plain } from "./lib/jats.js";
 import { AGENTS_BASE, AGENTS_INDEX } from "./config.js";
@@ -12,9 +13,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const shortUrl = (u) => { try { const x = new URL(u); return x.host + x.pathname.replace(/\/$/, ""); } catch { return u; } };
 
 export const LABELS = {
-  supported: { name: "Supported", line: "A cited paper says it. Its quote was found word for word in its text." },
-  partial: { name: "Partly supported", line: "A cited paper states part of it. Its quote was found word for word in its text." },
-  not_found: { name: "Not in the source", line: "The cited paper's agent did not find it in the paper's text." },
+  supported: { name: "Backed", line: "The cited paper states what it is cited for. Its quote was found word for word in its text." },
+  partial: { name: "Loosely backed", line: "The cited paper states it, but for a narrower case or with less certainty. Quote found word for word." },
+  not_found: { name: "Not backed", line: "The cited paper does not state what it is cited for, according to its own agent." },
   contradicted: { name: "Contradicted", line: "The cited paper says the opposite. Quote found word for word." },
   unavailable: { name: "Can't check", line: "No open text, no ID to find the paper by, or only an abstract that does not state it." },
   unchecked: { name: "Not checked yet", line: "Nobody has asked the cited paper yet." },
@@ -22,7 +23,8 @@ export const LABELS = {
 
 export const App = {
   paper: null, results: new Map(), run: null, selected: null, engine: null, booting: null,
-  replies: new Map(), sources: new Map(), kinds: new Map(), pending: null, live: false, lastAsk: 0, prev: new Map(), batch: null, liveId: "",
+  replies: new Map(), sources: new Map(), kinds: new Map(), pending: null, live: false, lastAsk: 0, prev: new Map(), batch: null, liveId: "", running: new Map(),
+  cases: null, caseLive: new Map(), caseRun: new Map(), lastBatch: null,
   key: (n, rid) => n + "|" + rid,
 };
 
@@ -56,7 +58,7 @@ function findPrev() {
 }
 
 // Live checks on a live paper survive a reload: they are kept in this browser only.
-const storeKey = () => "ats:v1:" + App.liveId;
+const storeKey = () => "ats:v3:" + App.liveId;
 function saveLive() {
   try { localStorage.setItem(storeKey(), JSON.stringify([...App.results].filter(([, v]) => !v.recorded))); } catch { /* storage full or blocked */ }
 }
@@ -136,10 +138,10 @@ function renderHead() {
   const checked = c.supported + c.partial + c.not_found + c.contradicted;
   const h = $("#headline");
   const bad = c.not_found + c.contradicted;
-  const sub = () => '<span class="sub">' + [[c.supported, "fully"], [c.partial, "in part" + (c.partialAbstract ? " (" + c.partialAbstract + " read from an abstract only)" : "")], [c.not_found, "not in the source"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>" + batchBar(c);
+  const sub = () => '<span class="sub">' + [[c.supported, "backed"], [c.partial, "loosely" + (c.partialAbstract ? " (" + c.partialAbstract + " read from an abstract only)" : "")], [c.not_found, "not backed"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>" + batchBar(c);
   if (checked >= 5) {
-    h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are fully backed by a paper they cite. " + c.partial + " more only in part." +
-      (c.not_found ? ' <span class="flag">' + c.not_found + (c.not_found === 1 ? " is" : " are") + " not in the source.</span>" : "") +
+    h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are backed by a paper they cite. " + c.partial + " more only loosely." +
+      (c.not_found ? ' <span class="flag">' + c.not_found + (c.not_found === 1 ? " is" : " are") + " not backed by the source.</span>" : "") +
       (c.contradicted ? ' <span class="flag red">' + c.contradicted + " contradicted by the paper.</span>" : "") + sub();
   } else if (checked) {
     h.innerHTML = '<span class="big">' + checked + " of " + App.paper.citations.length + "</span> citing sentences checked so far. Check more for a fair picture." + sub();
@@ -150,7 +152,7 @@ function renderHead() {
   for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
   $("#run-note").innerHTML = App.live ? "Live paper. Nothing recorded: every result here comes from a check you run." :
-    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + ". Click any sentence for the exact request, answer and quote. Re-run any of them live." + (run.request_rule ? " Each request carried the sentence before the claim, for context." : "") + (run.basis_rule ? " Where only an abstract was open and it did not state the claim, the mark is grey (can't check), not orange." : "") : "";
+    run ? "Recorded run: every check below ran in this page's real pipeline on " + esc(run.date) + ", model " + esc(run.model) + (run.batch ? ", " + run.batch.n + " references in " + Math.round(run.batch.ms / 1000) + " s with Check all" : "") + ". Click any sentence for the exact request, all 3 answers and the quote. Re-run any of them live." + (run.agree ? " The 3 answers agreed on " + run.agree.agree + " of " + run.agree.of + " references." : "") + " Where only an abstract was open and it did not state the claim, the mark is grey (can't check)." : "";
 }
 
 function renderStrip() {
@@ -200,20 +202,36 @@ function refCard(c, rid) {
   if (!r.agent) return h + '<p class="muted">No PMCID, PMID or DOI in the reference list, so no agent can be found for this paper.</p></article>';
   const folder = r.agent.url.replace(/[^/]+$/, "");
   h += '<p class="agent">' + (r.agent.kind === "paper" ? "The paper's own agent" : "Library agent (reads Europe PMC)") + ' · <a href="' + esc(folder) + '">' + esc(shortUrl(folder)) + "</a>" + (r.idFrom ? " · ID from " + esc(r.idFrom) : "") + "</p>";
+  const run = App.running.get(App.key(c.n, rid));
+  if (run) h += '<p class="running" role="status"><span class="spin" aria-hidden="true"></span>Asking the paper\'s agent on ' + esc(shortUrl(folder)) + ": " + run.done + " of " + run.of + " answers in…</p>";
   if (res?.noModel) {
     h += '<p class="qcheck">' + esc(res.reason) + ".</p>";
   } else if (res) {
-    const where = res.basis === "abstract" ? "the paper's abstract (its full text is not open)" : "the paper's text";
+    const where = res.basis === "abstract" ? "the paper's abstract (its full text is not open)" : r.agent.kind === "paper" ? "the paper agent's text" : "Europe PMC's text";
+    if (res.votes?.length) h += '<p class="votes">' + res.votes.map((v) => '<i class="vote s-' + esc(v.label) + '" title="' + esc(LABELS[v.label]?.name || v.label) + '"></i>').join("") +
+      " <b>" + res.agree + " of " + res.of + "</b> answers agree" + (res.ms ? " · " + (res.ms / 1000).toFixed(1) + " s" : "") + "</p>";
     if (res.quote) {
       h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
-        '<p class="qcheck" data-qcheck data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res.quoteOk ? "Quote found word for word in " + where + "." : "Quote not found in " + where + ", so the agent's verdict does not count.") + "</p>";
+        '<p class="qcheck' + (res.quoteOk ? " ok" : " bad") + '">' + (res.quoteOk ? "✓ Quote found word for word in " + where + "." : "✗ Quote not found in " + where + ", so this answer does not count.") + "</p>";
     } else if (res.basis === "abstract") h += '<p class="qcheck">Only the abstract is open, and it does not state this. The full paper might.</p>';
+    const t = res.trust;
+    if (t) {
+      if (t.hash === "ok") h += '<p class="qcheck ok">✓ The agent\'s text matches the SHA-256 the open index published for it.</p>';
+      else if (t.hash === "bad") h += '<p class="qcheck bad">✗ The agent\'s text does not match the SHA-256 the open index published for it: the verdict does not count.</p>';
+      if (t.independent === "ok") h += '<p class="qcheck ok">✓ Quote also found in Europe PMC\'s own copy, fetched by this page' + (r.agent.kind === "paper" ? ", not by the agent's site" : "") + ".</p>";
+      else if (t.independent === "bad") h += '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy: the verdict does not count.</p>';
+      else if (t.independent === "pending" || t.hash === "pending") h += '<p class="qcheck">Checking the quote against Europe PMC\'s own copy…</p>';
+      else if (t.independent === "error") h += '<p class="qcheck">Europe PMC\'s copy could not be loaded just now; the quote was checked against ' + esc(where) + " only.</p>";
+    }
     if (res.why) h += '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>";
-    h += '<details><summary>Exact request and answer</summary><p class="k">Sent to ' + esc(shortUrl(res.agent || r.agent.url)) + '</p><pre>' + esc(res.request || "") + '</pre><p class="k">Answer</p><pre>' + esc(res.reply || "") + "</pre>" +
+    if (res.label === "not_found" && res.reason && /does not count/.test(res.reason)) h += '<p class="muted">' + esc(res.reason.charAt(0).toUpperCase() + res.reason.slice(1)) + ".</p>";
+    h += '<details><summary>Exact request and all ' + (res.votes?.length || 1) + ' answers</summary><p class="k">Sent to ' + esc(shortUrl(res.agent || r.agent.url)) + '</p><pre>' + esc(res.request || "") + "</pre>" +
+      (res.votes?.length ? res.votes.map((v, i) => '<p class="k">Answer ' + (i + 1) + " · " + esc(LABELS[v.label]?.name || v.label) + (v.quote ? (v.quoteOk ? " · quote found" : " · quote not found") : "") + "</p><pre>" + esc(v.error || [v.verdict && "VERDICT: " + v.verdict, v.quote && "QUOTE: " + v.quote, v.why && "WHY: " + v.why].filter(Boolean).join("\n")) + "</pre>").join("")
+        : '<p class="k">Answer</p><pre>' + esc(res.reply || "") + "</pre>") +
       (res.searches?.length ? '<p class="k">It searched its text for</p><pre>' + esc(res.searches.join("\n")) + "</pre>" : "") + "</details>" +
       '<p class="prov">' + (res.recorded ? "Recorded run · " + esc(App.run?.model || "") + " · " + esc(App.run?.date || "") : "Live run · " + esc(res.model || "") + " · just now") + "</p>";
   }
-  h += '<button class="ask" data-ask data-n="' + c.n + '" data-rid="' + esc(rid) + '">' + (res ? "Ask it again, live" : "Ask this paper live") + "</button></article>";
+  h += '<button class="ask" data-ask data-n="' + c.n + '" data-rid="' + esc(rid) + '"' + (run ? " disabled" : "") + '>' + (run ? "Asking…" : res ? "Ask it again, live" : "Ask this paper live") + "</button></article>";
   return h;
 }
 
@@ -318,44 +336,88 @@ async function runOne(n, rid) {
   if (needsKey) { $("#agent-status").textContent = "To ask the paper live, add your own AI provider key in ⚙ AI model settings below, then press the button again. The key stays in this browser."; return false; }
   const r = App.paper.refs[rid];
   if (r.agent?.kind === "library") {
-    let text = null;
-    try { text = await sourceText(r); } catch { text = null; }
-    if (text === "") {
-      App.results.set(App.key(n, rid), { label: "unavailable", reason: "Europe PMC has no open text or abstract for this paper, so no agent was asked", basis: "none", target: targetOf(r), noModel: true, quote: "", why: "", reply: "", request: "", agent: r.agent.url, model: "no model needed", at: new Date().toISOString(), recorded: false });
-      saveLive(); renderHead(); renderStrip(); renderReader(); select(n, { scroll: false });
-      return true;
+    // Europe PMC can take half a minute per paper: fetch the page's copy while the library agent fetches its own.
+    const pre = sourceText(r).catch(() => null);
+    const res = await checkPair(n, rid);
+    const text = await pre;
+    if (text === "" && res && !res.declined) {
+      App.results.set(App.key(n, rid), { ...res, label: "unavailable", reason: "Europe PMC has no open text or abstract for this paper, so nothing can be checked", basis: "none", target: targetOf(r), recorded: false });
+      saveLive(); renderHead(); renderStrip(); renderReader(); if (App.selected === n) renderDetail();
     }
+    return !!res && !res.declined;
   }
-  const nc = $("#ns-newchat"); if (nc) nc.click();
-  const input = $("#ns-input"); const send = $("#ns-send");
-  if (!input || !send) return false;
-  input.value = "Check citation " + n + ", reference " + (r.label || rid) + ".";
-  send.click();
-  return true;
+  const res = await checkPair(n, rid);
+  return !!res && !res.declined;
 }
+
+// The request for one reference of one citing sentence (same shape as the CITEINTEGRITY eval).
+export function requestFor(c, r) {
+  return citationRequest(c.sentence, { before: (App.prev.get(c.n) || "").replace(/⟦[^⟧]*⟧/g, ""), multi: c.refs.length > 1, paperId: r.agent.kind === "library" ? r.agent.id : "" });
+}
+
+// Page code runs the check: the cited paper's agent answers 3 times on its own site, code checks every quote and takes the majority.
+export async function checkPair(n, rid) {
+  const e = await bootAgent();
+  const c = App.paper.citations.find((x) => x.n === +n); const r = App.paper.refs[rid];
+  if (!c || !r?.agent) return null;
+  const key = App.key(c.n, rid);
+  App.running.set(key, { done: 0, of: VOTES }); renderLive(c.n);
+  App.pending = { n: c.n, rid, url: r.agent.url3 || r.agent.url, title: r.title || r.label };
+  try {
+    const res = await askPaper(e, { agent: r.agent, request: requestFor(c, r), label: "Agent of “" + String(r.title || r.label).slice(0, 70) + "”",
+      srcText: async () => ({ text: await sourceText(r), kind: App.kinds.get(sourceKey(r)) || "" }),
+      onProgress: (done, of) => { App.running.set(key, { done, of }); renderLive(c.n); } });
+    if (res.declined) return res;
+    res.target = targetOf(r); res.model = App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model (gpt-6-luna)" : "your model");
+    App.results.set(key, res); saveLive();
+    verifyTrust(c.n, rid);
+    return res;
+  } finally { App.running.delete(key); renderHead(); renderStrip(); renderReader(); if (App.selected === c.n) renderDetail(); }
+}
+
+// After the verdict: the trust checks (hash pin, Europe PMC's own copy). A quote missing from Europe PMC's copy does not count.
+async function verifyTrust(n, rid) {
+  const key = App.key(n, rid); const res = App.results.get(key); const r = App.paper.refs[rid];
+  if (!res || !r?.agent) return;
+  res.trust = { hash: "pending", independent: res.quote ? "pending" : "none" }; if (App.selected === n) renderDetail();
+  const t = await trustChecks(r.agent, res.quote, r.pmcid || r.pmid || r.doi || r.agent.id);
+  const cur = App.results.get(key); if (cur !== res) return;
+  res.trust = t;
+  if ((t.independent === "bad" || t.hash === "bad") && res.label !== "not_found" && res.label !== "unavailable") {
+    res.label = "not_found"; res.reason = t.hash === "bad" ? "the paper agent's text does not match the hash published for it, so its verdict does not count" : "the quote is not in Europe PMC's own copy of the paper, so the verdict does not count";
+  }
+  saveLive(); renderHead(); renderStrip(); renderReader(); if (App.selected === n) renderDetail();
+}
+
+function renderLive(n) { if (App.selected === n) renderDetail(); renderHead(); }
 
 // Check every unchecked reference on the page, one after another. "Always allow" on the first consent card covers the rest.
 function batchBar(c) {
-  if (App.batch) return '<span class="batch">Checking ' + App.batch.at + " of " + App.batch.total + "… <button type=\"button\" data-batch>Stop</button></span>";
+  if (App.batch) return '<span class="batch">Checking ' + App.batch.at + " of " + App.batch.total + ", " + POOL + " at a time… <button type=\"button\" data-batch>Stop</button></span>";
   const todo = openPairs().length;
-  return todo ? '<span class="batch"><button type="button" data-batch>Check all ' + todo + " unchecked references</button> one after another, about 10 to 60 s each.</span>" : "";
+  return todo ? '<span class="batch"><button type="button" data-batch>Check all ' + todo + " unchecked references</button> " + POOL + " at a time, 3 answers each." + (App.lastBatch ? " Last run: " + App.lastBatch.n + " references in " + Math.round(App.lastBatch.ms / 1000) + " s." : "") + "</span>" : (App.lastBatch ? '<span class="batch">Checked ' + App.lastBatch.n + " references in " + Math.round(App.lastBatch.ms / 1000) + " s, " + POOL + " at a time.</span>" : "");
 }
 function openPairs() {
   return App.paper.citations.flatMap((c) => c.refs.filter((r) => App.paper.refs[r]?.agent && !App.results.has(App.key(c.n, r))).map((r) => [c.n, r]));
 }
+const POOL = 4;
 async function checkAll() {
   const todo = openPairs();
   if (!todo.length) return;
-  App.batch = { at: 0, total: todo.length, stop: false };
-  try {
-    for (const [n, rid] of todo) {
-      if (App.batch.stop) break;
-      App.batch.at++; renderHead();
-      if (!(await runOne(n, rid))) break;
-      const t0 = Date.now();
-      while (!App.results.has(App.key(n, rid)) && Date.now() - t0 < 180000 && !App.batch.stop) await new Promise((ok) => setTimeout(ok, 700));
-      await new Promise((ok) => setTimeout(ok, 1500)); // let the agent finish its reply
+  App.batch = { at: 0, total: todo.length, stop: false, t0: performance.now(), done: 0 };
+  renderHead();
+  let i = 0, stopped = false;
+  const worker = async () => {
+    while (i < todo.length && !App.batch.stop && !stopped) {
+      const [n, rid] = todo[i++]; App.batch.at = Math.min(i, todo.length); renderHead();
+      if (!(await runOne(n, rid))) { stopped = true; break; }
+      App.batch.done++;
     }
+  };
+  try {
+    await runOne(...todo[i++]).then((ok) => { if (!ok) stopped = true; else App.batch.done++; }); // the first one alone, so one consent card covers the rest
+    await Promise.all(Array.from({ length: POOL }, worker));
+    if (!App.batch.stop && !stopped) App.lastBatch = { n: App.batch.done, ms: performance.now() - App.batch.t0 };
   } finally { App.batch = null; renderHead(); }
 }
 
@@ -366,47 +428,20 @@ function findRef(c, ref) {
   return c.refs.find((rid) => rid === want || App.paper.refs[rid]?.label === want) || null;
 }
 
-export async function getCitation({ citation, reference }) {
+// The checker agent's check: page code asks the paper's agent 3 times and sets the label (see checkPair).
+export async function checkCitation({ citation, reference }) {
   if (!App.paper) return { ok: false, reason: "No paper is open on the page yet." };
   const c = App.paper.citations.find((x) => x.n === +citation);
   if (!c) return { ok: false, reason: "There is no citation " + citation + ". This paper has citations 1 to " + App.paper.citations.length + "." };
-  const refs = c.refs.map((rid) => ({ reference: App.paper.refs[rid].label || rid, title: App.paper.refs[rid].title, has_agent: !!App.paper.refs[rid].agent }));
   const rid = findRef(c, reference);
-  if (!rid) return { ok: false, reason: "Citation " + c.n + " cites " + refs.length + " references. Say which one to check.", citation: c.n, sentence: c.sentence, references: refs };
+  if (!rid) return { ok: false, reason: "Citation " + c.n + " cites " + c.refs.length + " references (" + c.refs.map((x) => App.paper.refs[x].label || x).join(", ") + "). Say which one to check." };
   const r = App.paper.refs[rid];
-  if (!r.agent) return { ok: false, reason: "Reference " + (r.label || rid) + " has no PMCID, PMID or DOI, so no agent can be found for it.", citation: c.n, sentence: c.sentence };
-  const request = claimRequest(c.sentence, r.agent.kind === "library" ? r.agent.id : "") +
-    (App.prev.get(c.n) ? "\nFor context only, the sentence before it: \"" + App.prev.get(c.n).replace(/⟦[^⟧]*⟧/g, "").slice(0, 400) + "\"" : "") +
-    (c.refs.length > 1 ? "\nThe claim cites " + c.refs.length + " works together, so this paper may be cited for only one part of it." : "");
-  const e = App.engine;
-  e.top.network.setLink("cited_paper", r.agent.url);
-  e.runtimeAllowedPeers.add(new URL(r.agent.url).origin);
-  App.replies.delete(r.agent.url);
-  App.pending = { n: c.n, rid, url: r.agent.url, request, title: r.title || r.label };
+  if (!r.agent) return { ok: false, reason: "Reference " + (r.label || rid) + " has no PMCID, PMID or DOI, so no agent can be found for it." };
   select(c.n, { scroll: false });
-  return { ok: true, citation: c.n, section: c.section, sentence: c.sentence, reference: r.label || rid, paper: r.title, year: r.year,
-    agent: shortUrl(r.agent.url), agent_kind: r.agent.kind === "paper" ? "the paper's own agent" : "the open-access library agent", request };
-}
-
-export async function recordVerdict({ citation, reference }) {
-  const c = App.paper?.citations.find((x) => x.n === +citation);
-  const rid = c && findRef(c, reference);
-  if (!c || !rid) return { ok: false, reason: "Unknown citation or reference. Call website_get_citation first." };
-  const r = App.paper.refs[rid];
-  const got = App.replies.get(r.agent?.url);
-  if (!got) return { ok: false, reason: "No answer from that paper's agent arrived in this message. Call website_get_citation, then cited_paper, then this." };
-  const ans = parseAnswer(got.text);
-  let src = "";
-  try { src = await sourceText(r); } catch { src = ""; }
-  const d = decide(ans, src);
-  const basis = App.kinds.get(sourceKey(r)) || "";
-  // Not found in an abstract is not evidence the paper lacks it: the full text may say it.
-  if (basis === "abstract" && d.label === "not_found") { d.label = "unavailable"; d.reason = "only the abstract is open, and it does not state this"; }
-  const res = { label: d.label, reason: d.reason, quoteOk: d.quoteOk, basis, verdict: ans.verdict, quote: ans.quote && ans.quote.toUpperCase() !== "NONE" ? ans.quote : "", why: ans.why,
-    reply: got.text, request: got.request, agent: r.agent.url, target: targetOf(r), model: App.engine?.modelOverride || (App.engine?.publisherFundedLLM ? "the site's small model" : "your model"), at: new Date().toISOString(), recorded: false };
-  App.results.set(App.key(c.n, rid), res); saveLive();
-  renderHead(); renderStrip(); renderReader(); select(c.n, { scroll: false });
-  return { ok: true, label: LABELS[d.label].name, reason: d.reason, quote: d.quoteOk ? res.quote : "", paper: r.title, agent_said: ans.verdict || "no clear verdict" };
+  const res = await checkPair(c.n, rid);
+  if (!res) return { ok: false, reason: "The check could not run." };
+  if (res.declined) return { ok: false, reason: "The visitor declined to contact that paper's agent, so it was not asked." };
+  return { ok: true, citation: c.n, reference: r.label || rid, paper: r.title, label: LABELS[res.label].name, reason: res.reason, answers_agreeing: res.agree + " of " + res.of, quote: res.quoteOk ? res.quote : "", agent: shortUrl(res.agent) };
 }
 
 export function listCitations() {
@@ -414,36 +449,133 @@ export function listCitations() {
   return { paper: App.paper.meta.title, counts: counts(), citations: out.slice(0, 120) };
 }
 
-// ---------- the measurement (numbers.json, written by eval/score.mjs) ----------
+// ---------- the measurement (numbers.json: eval/ci/score.mjs and eval/score.mjs) ----------
 const COND = {
   title: "Claim and the cited paper's title only",
   full: "Whole abstract in one prompt (strongest baseline)",
   agent: "Ask the paper's agent, then check the quote (this site)",
 };
+const CI_COND = [
+  ["agent3v3", "This site: the paper's own agent, 3 answers, majority"],
+  ["agent3v1", "One answer from the paper's own agent"],
+  ["full2", "Same model, whole paper in one prompt, one answer (baseline)"],
+];
 async function renderProof() {
   let n;
   try { n = await getJson("data/numbers.json"); } catch { $("#proof-lead").textContent = "The measurement could not be loaded."; return; }
-  const c = n.conditions, a = n.conditions_partly_as_support || {};
   const pct = (x) => (Math.round(x * 1000) / 10).toLocaleString("en", { minimumFractionDigits: 1 }) + "%";
   const ci = (v) => pct(v[0]) + "–" + pct(v[1]);
-  const bars = (metric, title, note) => "<h3>" + esc(title) + '</h3><div class="bars">' + Object.keys(COND).filter((k) => c[k]).map((k) =>
-    "<span>" + esc(COND[k]) + '</span><span class="track"><span class="bar' + (k === "agent" ? " us" : "") + '" style="width:' + Math.max(0.6, c[k][metric] * 100) + '%"></span></span><span class="v">' + pct(c[k][metric]) + "</span>").join("") + "</div>" +
-    (note ? '<p class="fine">' + note + "</p>" : "");
-  $("#proof-lead").textContent = "A green mark was wrong for " + c.agent.false_support + " of " + c.agent.not_supported_pairs + " claim–paper pairs where the paper does not support the claim (" + pct(c.agent.false_support_rate) +
-    "). Judging from the title alone, the same model said “supported” wrongly " + pct(c.title.false_support_rate) + " of the time. Asking the paper's agent was as safe as reading the whole abstract (" + pct(c.full.false_support_rate) + "), and every green carries a quote that you can check.";
-  $("#proof-chart").innerHTML =
-    bars("false_support_rate", "Says “supported” when the paper does not support it", "Lower is better. 95% intervals: " + Object.keys(COND).map((k) => esc(COND[k].split(" (")[0].toLowerCase()) + " " + ci(c[k].false_support_ci95)).join("; ") + ".") +
-    bars("accuracy", "Gives the expert's label (supported, contradicted, or not in the source)", "95% intervals: " + Object.keys(COND).map((k) => esc(COND[k].split(" (")[0].toLowerCase()) + " " + ci(c[k].accuracy_ci95)).join("; ") + ". The agent does not beat reading the whole abstract on accuracy; the intervals overlap.");
-  $("#proof-fine").innerHTML = esc(n.dataset) + ". Model " + esc(n.model) + ", same answer format in every condition, code version " + esc(n.code_version) + "." +
-    (a.agent ? " If a light-green “partly” also counts as supported, the false-support rate is " + pct(a.agent.false_support_rate) + " for the agent and " + pct(a.full.false_support_rate) + " for the whole abstract: SciFact's claims are single findings, so “partly” usually means not supported." : "") +
-    ' Script and raw answers: <a href="https://github.com/ToukoUrsin/ask-the-source/tree/main/eval">eval/</a>.';
+  const f2 = (x) => x.toFixed(2);
+  const k = n.citeintegrity;
+  if (k) {
+    const a = k.conditions.agent3v3, d = k.f1_differences["agent3v3-full2"];
+    const sc = $("#score"); if (sc) sc.innerHTML = "Across all " + k.n + " expert-labelled citations in the test set, the check caught <b>" + a.tp + " of " + (a.tp + a.fn) + "</b> that their source does not back (" + pct(a.recall) + ") and raised a false alarm on " + pct(a.false_alarm) + " of correct ones. It ties, not beats, one well-prompted model call. <a href=\"#proof\">How it was measured</a>";
+    $("#proof-lead").innerHTML = "On the CITEINTEGRITY test set, the check flagged <b>" + a.tp + " of the " + (a.tp + a.fn) + "</b> citations whose source does not back them (" + pct(a.recall) + "), and raised a false alarm on " + a.fp + " of " + (a.fp + a.tn) + " correct ones (" + pct(a.false_alarm) + ").";
+    const lab = { IRRELEVANT: "Irrelevant source", NOT_SUBSTANTIATE: "Not substantiated", CONTRADICT: "Contradicts" };
+    $("#proof-chart").innerHTML = '<table class="ptable"><thead><tr><th>Check</th><th>Catches source does not back</th><th>False alarm on correct</th><th>F1 (95% CI)</th></tr></thead><tbody>' +
+      CI_COND.filter(([c]) => k.conditions[c]).map(([c, name]) => { const x = k.conditions[c]; return "<tr" + (c === "agent3v3" ? ' class="us"' : "") + "><td>" + esc(name) + "</td><td>" + pct(x.recall) + "</td><td>" + pct(x.false_alarm) + "</td><td>" + f2(x.f1) + " (" + f2(x.f1_ci95[0]) + "–" + f2(x.f1_ci95[1]) + ")</td></tr>"; }).join("") + "</tbody></table>" +
+      '<p class="fine"><b>Not a win over one prompt:</b> the agent design scores ' + (d.mean >= 0 ? "+" : "") + f2(d.mean) + " F1 above the same model reading the whole paper in one prompt, but the 95% interval (" + f2(d.ci95[0]) + " to " + f2(d.ci95[1]) + ") includes zero. What the agents add is how each answer arrives: from the paper's own site, with a quote that code finds word for word, three times, then checked against Europe PMC's own copy.</p>" +
+      '<ul class="facts"><li>Caught by kind: ' + Object.entries(lab).map(([g, t]) => t.toLowerCase() + " " + a.flagged_by_label[g]).join(", ") + ".</li>" +
+      "<li>The 3 answers agree on backed or not backed for " + a.votes_agree.agree + " of " + a.votes_agree.of + " citations (" + pct(a.votes_agree.rate) + ").</li>" +
+      "<li>Minor errors (oversimplifies, misquotes, etiquette) are not what it is built for: it flagged " + a.minor_flagged + " of " + a.minor + ".</li>" +
+      "<li>" + a.refused + " of " + k.n + " was refused by the model provider's biology filter; it counts as a miss.</li></ul>";
+    $("#proof-fine").innerHTML = esc(k.test_set) + ". Labels by the dataset's annotators, not by us. Primary metric and method fixed in writing before the single test run (" +
+      '<a href="https://github.com/ToukoUrsin/ask-the-source/blob/main/eval/ci/PREREGISTER.md">PREREGISTER.md</a>), tuned only on the dev split. Model gpt-6-luna. The dataset paper\'s own baselines group minor errors with major ones, so they are not comparable (GPT-4 in-context F1 0.09 on its "not accurate" class, fine-tuned MultiVerS 0.43). ' +
+      'Script and raw answers: <a href="https://github.com/ToukoUrsin/ask-the-source/tree/main/eval/ci">eval/ci/</a>.';
+  }
+  const c = n.conditions;
+  if (c) {
+    const bars = (metric, title, note) => "<h3>" + esc(title) + '</h3><div class="bars">' + Object.keys(COND).filter((key) => c[key]).map((key) =>
+      "<span>" + esc(COND[key]) + '</span><span class="track"><span class="bar' + (key === "agent" ? " us" : "") + '" style="width:' + Math.max(0.6, c[key][metric] * 100) + '%"></span></span><span class="v">' + pct(c[key][metric]) + "</span>").join("") + "</div>" +
+      (note ? '<p class="fine">' + note + "</p>" : "");
+    const el = document.createElement("details"); el.className = "earlier";
+    el.innerHTML = "<summary>Earlier measurement: SciFact claims (v1 agent, " + esc(String(c.agent.n)) + " claim–abstract pairs)</summary>" +
+      bars("false_support_rate", "Says “supported” when the paper does not support it", "Lower is better. 95% intervals: " + Object.keys(COND).map((key) => esc(COND[key].split(" (")[0].toLowerCase()) + " " + ci(c[key].false_support_ci95)).join("; ") + ".") +
+      bars("accuracy", "Gives the expert's label", "The v1 agent did not beat reading the whole abstract on accuracy; the intervals overlap.") +
+      '<p class="fine">' + esc(n.dataset) + ". Code version " + esc(n.code_version) + ".</p>";
+    $("#proof").append(el);
+  }
+}
+
+// ---------- real CITEINTEGRITY cases (first screen) ----------
+const GOLD = { CONTRADICT: "Contradicts its source", NOT_SUBSTANTIATE: "Not substantiated by its source", IRRELEVANT: "Irrelevant to its source", ACCURATE: "Accurate",
+  OVERSIMPLIFY: "Oversimplifies", MISQUOTE: "Misquotes", ETIQUETTE: "Citation etiquette", INDIRECT: "Indirect", INDIRECT_NOT_REVIEW: "Indirect" };
+const MAJOR = new Set(["CONTRADICT", "NOT_SUBSTANTIATE", "IRRELEVANT"]);
+let agentIndexP = null;
+const agentIndex = () => (agentIndexP ||= getJson(AGENTS_INDEX).catch((e) => { agentIndexP = null; throw e; }));
+const claimHtml = (s) => esc(s).replace(/\[this paper\]/g, '<mark class="tp">[this paper]</mark>').replace(/\[other work\]/g, '<span class="ow">[other work]</span>');
+const votesOf = (res) => (res.votes || []).map((v) => (typeof v === "string" ? v : v.label));
+const flagged = (l) => l === "not_found" || l === "contradicted";
+
+function caseCard(cs, { big = false } = {}) {
+  const live = App.caseLive.get(cs.key); const run = App.caseRun.get(cs.key);
+  const res = live || cs.recorded;
+  const vs = votesOf(res);
+  const agree = res.agree ?? vs.filter((l) => flagged(l) === flagged(res.label)).length;
+  const right = flagged(res.label) === MAJOR.has(cs.gold);
+  const c = cs.citing, d = cs.cited;
+  const t = live?.trust;
+  return '<article class="case' + (big ? " big" : "") + '">' +
+    '<p class="k">' + esc([c.year, c.journal].filter(Boolean).join(" · ")) + ' · <a href="https://europepmc.org/article/PMC/' + esc(c.pmcid) + '">' + esc(c.pmcid) + "</a></p>" +
+    '<p class="citing-title">' + esc(c.title) + "</p>" +
+    '<blockquote class="claim">' + claimHtml(cs.claim) + "</blockquote>" +
+    '<p class="gold"><span class="k">Expert label</span> <b>' + esc(GOLD[cs.gold] || cs.gold) + "</b></p>" +
+    '<div class="answer">' +
+    '<p class="k">[this paper] = ' + '<a href="https://europepmc.org/article/PMC/' + esc(d.pmcid) + '">' + esc(d.title) + "</a>" + (d.year ? " (" + esc(d.year) + ")" : "") + "</p>" +
+    '<p class="verdict"><span class="chip s-' + esc(res.label) + '">' + esc(LABELS[res.label]?.name || res.label) + '</span> <span class="votes">' + vs.map((l) => '<i class="vote s-' + esc(l) + '" title="' + esc(LABELS[l]?.name || l) + '"></i>').join("") + " " + agree + " of " + (vs.length || 1) + " answers agree</span></p>" +
+    (res.quote ? '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" : "") +
+    (res.why ? '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>" : "") +
+    (t ? (t.hash === "ok" ? '<p class="qcheck ok">✓ Agent\'s text matches its published SHA-256.</p>' : t.hash === "bad" ? '<p class="qcheck bad">✗ Agent\'s text does not match its published SHA-256.</p>' : "") +
+      (t.independent === "ok" ? '<p class="qcheck ok">✓ Quote found word for word in Europe PMC\'s own copy, fetched by this page.</p>' : t.independent === "bad" ? '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy: it does not count.</p>' : "") : "") +
+    "</div>" +
+    '<p class="prov">' + (live ? "Live just now · " + esc(shortUrl(live.agent)) + " · " + (live.ms / 1000).toFixed(1) + " s" : "Recorded in the pre-registered test run") + " · " + (right ? '<span class="right">matches the experts</span>' : '<span class="wrong">' + (MAJOR.has(cs.gold) ? "missed" : "false alarm") + "</span>") + "</p>" +
+    (run ? '<p class="running" role="status"><span class="spin" aria-hidden="true"></span>Asking the study\'s agent: ' + run.done + " of " + run.of + " answers in…</p>" : "") +
+    (run?.error ? '<p class="qcheck bad">' + esc(run.error) + "</p>" : "") +
+    '<button class="ask" data-case="' + esc(cs.key) + '"' + (run && !run.error ? " disabled" : "") + ">" + (run && !run.error ? "Asking…" : live ? "Ask it again, live" : "Ask the study's agent live") + "</button>" +
+    "</article>";
+}
+
+function renderCases() {
+  if (!App.cases) return;
+  const by = (g) => App.cases.filter((c) => c.group === g);
+  $("#pair").innerHTML = by("pair").map((c) => caseCard(c, { big: true })).join("");
+  $("#wall-caught").innerHTML = by("caught").map((c) => caseCard(c)).join("");
+  $("#wall-wrong").innerHTML = by("missed").concat(by("false_alarm")).map((c) => caseCard(c)).join("");
+}
+
+async function askCase(key) {
+  const cs = App.cases?.find((c) => c.key === key); if (!cs || (App.caseRun.get(key) && !App.caseRun.get(key).error)) return;
+  App.caseRun.set(key, { done: 0, of: VOTES }); renderCases();
+  try {
+    const e = await openAgent();
+    const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
+    if (needsKey) throw new Error("Add your own AI provider key in ⚙ AI model settings, then press the button again.");
+    const agent = agentFor({ pmcid: cs.cited.pmcid, pmid: cs.cited.pmid, doi: cs.cited.doi }, await agentIndex());
+    if (!agent) throw new Error("No agent for this paper.");
+    const srcText = agent.kind === "paper"
+      ? async () => { const t = await agentText(agent.text); return { text: plain(t.paper), kind: t.paper.textKind || "full" }; }
+      : async () => { const p = await europePmcCopy(agent.id); return { text: p && p.textKind !== "none" ? plain(p) : "", kind: p?.textKind || "" }; };
+    const res = await askPaper(e, { agent, request: citationRequest(cs.claim, { before: cs.before, multi: cs.multi, paperId: agent.kind === "library" ? agent.id : "" }),
+      label: "Agent of “" + cs.cited.title.slice(0, 70) + "”", srcText, onProgress: (done, of) => { App.caseRun.set(key, { done, of }); renderCases(); } });
+    if (res.declined) { App.caseRun.delete(key); renderCases(); return; }
+    res.trust = await trustChecks(agent, res.quote, cs.cited.pmcid);
+    if ((res.trust.independent === "bad" || res.trust.hash === "bad") && !flagged(res.label)) { res.label = "not_found"; res.reason = "the quote did not pass the independent check"; }
+    App.caseLive.set(key, res); App.caseRun.delete(key);
+  } catch (err) { App.caseRun.set(key, { done: 0, of: VOTES, error: err.message }); }
+  renderCases();
+}
+
+async function loadCases() {
+  try { const d = await getJson("data/cases.json"); App.cases = d.cases; App.caseInfo = d; renderCases(); }
+  catch { $("#pair").innerHTML = '<p class="muted">The cases could not be loaded.</p>'; }
 }
 
 // ---------- start ----------
 function wire() {
   document.addEventListener("click", (ev) => {
-    const t = ev.target.closest("[data-ask], [data-batch], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
+    const t = ev.target.closest("[data-ask], [data-batch], [data-case], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
     if (!t) return;
+    if (t.matches("[data-case]")) return askCase(t.dataset.case);
     if (t.matches("[data-batch]")) return App.batch ? (App.batch.stop = true) : checkAll();
     if (t.matches("[data-ask]")) return ask(+t.dataset.n, t.dataset.rid);
     if (t.matches(".cite, .cell")) return select(+t.dataset.n, { scroll: t.matches(".cell") });
@@ -466,6 +598,7 @@ function wire() {
 async function start() {
   wire();
   const id = new URLSearchParams(location.search).get("paper");
+  if (id) { $("#cases").hidden = true; $("#paper p").textContent = "Opened live from Europe PMC. Each citing sentence is sent to the agent of the paper it cites."; } else loadCases();
   if (id) $("#paper-kind").textContent = "Opening a paper from Europe PMC…";
   try {
     if (id) await loadLive(id); else await loadPrepared();

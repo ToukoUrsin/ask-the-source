@@ -1,3 +1,6 @@
 .git
 eval/out
 node_modules
+_site
+eval/ci/out
+.relay-token*

@@ -7,11 +7,11 @@ export function agentFor(ref, index) {
   const ids = { pmcid: (ref.pmcid || "").toUpperCase(), pmid: ref.pmid || "", doi: (ref.doi || "").toLowerCase() };
   for (const [id, p] of Object.entries(index?.papers || {})) {
     if ((ids.pmcid && p.pmcid === ids.pmcid) || (ids.pmid && p.pmid === ids.pmid) || (ids.doi && p.doi === ids.doi)) {
-      return { kind: "paper", url: p.agent, id, text: new URL("text.json", p.agent).href };
+      return { kind: "paper", url: p.agent, url3: p.agent3 || "", id, text: p.text || new URL("text.json", p.agent).href, sha256: p.sha256 || "" };
     }
   }
   const id = ids.pmcid || ids.pmid || (ids.doi ? ids.doi : "");
-  if (id && index?.library) return { kind: "library", url: index.library, id };
+  if (id && index?.library) return { kind: "library", url: index.library, url3: index.library3 || "", id };
   return null;
 }
 

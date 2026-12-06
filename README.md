@@ -2,7 +2,7 @@
 
 Every citation, asked to the paper it cites.
 
-Open a paper, click a sentence that cites another paper, and the cited paper answers for itself through its own agent, on its own website, with a short quote copied from its text. Code on the page then checks that quote word for word against the cited paper. Green means the source states it. Orange means the source's agent found no sentence that states it. Red means the source says the opposite. Grey means it can't be checked: no ID, no open text, or only an abstract that does not state it.
+Two published papers cite the same asthma study for opposite claims: one says ACE2 is higher in asthma, the other says it is lower. Ask the study's own agent and it quotes its own result: "The expression of ACE2 and TMPRSS2 did not differ significantly in health and in asthma." Ask the Source does this for every citation in a paper. It finds the agent of the cited paper on another website, asks it three times in parallel, and lets code, not a model, set the colour. A colour only counts if its quote is found word for word in the paper, and again in Europe PMC's own copy.
 
 - Live: https://hk-cognizant-agenticweb.fly.dev
 - Paper agents (a second, separate site): https://ask-the-source-papers.netlify.app/
@@ -11,30 +11,33 @@ Built by Touko Ursin with AI agents (Claude).
 
 ## How it works
 
-Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic-web) spec and run its browser runtime (vendored in `vendor/agentify-website`, Apache 2.0).
+Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic-web) spec (MVP Profile 0.3) and run its browser runtime (vendored in `vendor/agentify-website`, Apache 2.0).
 
-1. **The checker** (`site/`) is an agentic website. Its network `source_checker.hocon` has one agent with three website actions (`get_citation`, `record_verdict`, `list_citations`) and a link slot `cited_paper`.
-2. **Each cited paper gets its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network and the paper's open-access text from Europe PMC, plus an action bridge so other origins can call `find_passages`. Papers without their own site are answered by a library agent, which reads Europe PMC live: the full text when it is open, otherwise the abstract.
-3. For each citation, `get_citation` finds the cited paper's agent in the public index (`index.json`) by PMCID, PMID or DOI and binds the `cited_paper` slot to it, like a hyperlink. The runtime shows a consent card before it contacts the other origin.
-4. The paper agent searches its own text (BM25 over sentence windows) and answers `VERDICT / QUOTE / WHY`.
-5. `record_verdict` is plain code. It checks the quote against the cited paper's text. No exact quote means no green.
+1. **Each cited paper has its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network, the paper's open-access text from Europe PMC, and an action bridge so other origins can call `read_paper`. The agent reads its own paper and nothing else. Papers without their own site are answered by a library agent that reads Europe PMC live: the full text when it is open, otherwise the abstract.
+2. **The checker** (`site/`) finds the paper's agent in the public index (`index.json`) by PMCID, PMID or DOI, shows a consent card naming the other site, and asks it **three times in parallel**. Each request has the citing sentence with the cited spot marked `[this paper]`, the sentence before it, and a note when several works are cited together (`shared/prompts.js`).
+3. **Code sets the colour** (`site/check.js`). Each answer is `VERDICT / QUOTE / WHY`. An answer whose quote is not in the paper's text does not count, and the majority of the counted answers decides. The page shows how many agree.
+4. **Nothing rests on trusting the paper agent's site.** The index publishes the SHA-256 of each agent's text. The page hashes the text it read and compares. Then it fetches Europe PMC's own copy of the paper and finds the quote there too. If either check fails, the answer is downgraded and the page says why.
+5. **The checker's own agent** (`source_checker.hocon`) has two website actions, `check_citation` and `list_citations`, so you can ask it in plain words ("Check citation 9").
 
-## Measured
+## Measured on 606 real citations labelled by experts
 
-`eval/` runs the same model three ways on SciFact dev (expert-labelled claim and paper pairs): with the title only, reading the whole abstract in one prompt (the strongest naive baseline), and as a paper agent with search and the quote check. `eval/score.mjs` writes `numbers.json`, and the site reads every number from it.
+`eval/ci/` runs the check on the CITEINTEGRITY test split (Sarol et al., Bioinformatics 2024, MIT): 606 real citation contexts from published papers, each labelled by the dataset's expert annotators as accurate or as one of the errors (irrelevant source, not substantiated, contradicts, and minor ones). The primary metric (F1 on major errors) and the method were fixed in writing before the single test run (`eval/ci/PREREGISTER.md`). The prompts were tuned only on the dev split.
 
-| Condition | Says "supported" wrongly (green) | Accuracy |
-|---|---|---|
-| Claim and title only | 14.4% (29/202) | 69.7% |
-| Whole abstract in one prompt (strongest baseline) | 2.5% (5/202) | 79.1% |
-| Paper agent + quote check (this site) | 2.5% (5/202) | 77.1% |
+| Check | Catches source does not back | False alarm on correct | F1 (95% CI) |
+|---|---|---|---|
+| **This site: the paper's own agent, 3 answers, majority** | 80.2% (73/91) | 15.8% (61/386) | 0.65 (0.58–0.71) |
+| One answer from the paper's own agent | 80.2% | 16.8% | 0.64 (0.58–0.72) |
+| Same model, whole paper in one prompt (baseline) | 73.6% | 16.8% | 0.60 (0.54–0.66) |
 
-The paper agent is as safe as reading the whole abstract and much safer than judging from the title, but it does not beat the whole-abstract prompt on accuracy (95% intervals overlap: 72.3%–81.2% vs 74.5%–83.1%). If "partly" also counts as supported, the false-support rate is 19.3% for the agent and 20.3% for the whole abstract. Model gpt-6-luna, code version `1ca8afde0a0b`, all numbers in `numbers.json`.
+The agent design scores +0.05 F1 above the one-prompt baseline, but the 95% interval (−0.01 to +0.10) includes zero: **it ties, it does not beat, one well-prompted model call.** What the agents add is how each answer arrives: from the paper's own site, with a quote code finds word for word, three times, then checked against Europe PMC's copy. The 3 answers agree on backed or not backed for 550 of 605 citations (90.9%). It catches irrelevant sources best (49/50) and contradictions worst (5/12). Minor errors are not what it is built for (30/129). 1 citation was refused by the model provider's biology filter and counts as a miss. Every number is in `numbers.json` (block `citeintegrity`); `eval/ci/RESULTS.md` has the full table.
 
 ```
-HK_RELAY_TOKEN=... node eval/run.mjs <scifact_dir>   # resumable
-node eval/score.mjs                                  # writes numbers.json
+node eval/ci/run.mjs --split test --conds full2,agent3v1,agent3v3   # resumable; relay token in .relay-token
+node eval/ci/score.mjs --write         # merges the scores into numbers.json
+node eval/ci/cases.mjs                 # writes site/data/cases.json (the cases on the first screen)
 ```
+
+An earlier measurement on SciFact (claim and abstract pairs, v1 agent) is kept on the site under "Earlier measurement" and in `numbers.json`.
 
 ## Give a paper an agent
 
@@ -42,7 +45,7 @@ node eval/score.mjs                                  # writes numbers.json
 node kit/agentify-paper.mjs PMC10057489 --out out --url https://you.github.io/papers/
 ```
 
-Only open-access papers with a Creative Commons licence are agentified. The live paper agents are the papers in `papers.txt`, built with this command and deployed as static files to Netlify. `.github/workflows/paper-agents.yml` runs the same command for GitHub Pages.
+Only open-access papers with a Creative Commons licence are agentified. Each paper gets a v1 agent (`<PMCID>/paper`, passage search) and a v3 agent (`<PMCID>/v3/paper`, reads the whole paper), plus `text.json` and its SHA-256 in `index.json`. The live paper agents are the papers in `papers.txt` plus the cited papers of the cases, deployed as static files to Netlify.
 
 ## Run locally
 
@@ -51,26 +54,20 @@ node scripts/build-site.mjs          # copies shared code and the runtime into s
 npx serve site                       # any static server
 ```
 
-On the live site the page pays for a small model through a rate-limited route (`deploy/default.conf.template`), so a visitor needs no key; run locally, set your own key in the agent panel. The page opens with recorded runs made through the same pipeline, and "Ask this paper live" repeats any check in your browser.
+On the live site the page pays for a small model through a rate-limited route (`deploy/default.conf.template`: 120 calls a minute per visitor, spread over several relay tokens under one spending cap), so a visitor needs no key. Run locally, set your own key in ⚙ AI model settings. The page opens with recorded runs made through the same pipeline; any of them can be re-run live.
 
 ## Limits
 
-- Paper agents are unofficial: they are generated from open-access texts, not run by the papers' authors.
-- Orange is not "wrong". It means the agent found no sentence in the cited paper that states the claim. On SciFact the agent marks 37.0% of expert-labelled supports as not fully supported (most of them "partly").
-- When a cited paper's full text is not open, the library agent reads its abstract. A quote found there still counts, and the page says it came from the abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
-- Checks run one reference at a time. "Check all" runs every unchecked one in a row (one "Always allow" covers them). Each takes about 10 s with a paper's own agent and up to 2 minutes with the library agent (Europe PMC is slow). Live results stay in your browser across reloads.
-- Each request carries the sentence before the claim, for context, and says when the claim cites several papers at once. A paper cited for one part of a split citation ("…respectively") is still only "partly".
-- A quote proves the paper says something, not that the agent judged it right. The agent can call a claim "partly" while its own WHY says the key part is not there; open "Exact request and answer" to see its reasoning. On SciFact, counting "partly" as supported raises false support to 19.3%.
-- The example's headline is the tool's reading, not a verdict on the review's authors: many checks read only an abstract (the page counts them), and the agent under-calls support (above).
-- In the SciFact run the quote check rejected no answer: every quote the agent gave was in the text. Here it is a guarantee that each green has a real quote, not a filter that changed the score.
-- The site's paid route runs gpt-6-luna. With your own key, you pick the model in settings.
-- Verdicts can change between runs: the model is sampled. In the example, citation 9 is red in the recorded run and came back "partly" when judges re-ran it live. Re-run any citation to see.
-- Paper agents search the paper's body text; tables are not included yet, so a claim that rests on a table number can come back "partly".
-- References are matched to papers by the IDs in the reference list. When an ID is missing, the page takes Europe PMC's match only if the titles agree.
+- Paper agents are unofficial: generated from open-access texts, not run by the papers' authors.
+- It ties a single well-prompted model call on accuracy (above). Contradictions are the hardest: it flagged 5 of 12.
+- Orange ("not backed") is not proof of a wrong citation: 15.8% of correct citations get flagged.
+- When a cited paper's full text is not open, the library agent reads its abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
+- Verdicts can change between runs: the model is sampled (temperature 1), which is why the page asks three times and shows the agreement.
+- The site's paid route runs gpt-6-luna. With your own key, you pick the model.
+- Runtime patches (in `vendor/agentify-website/runtime`): the LangChain runner takes `temperature` from the network's `llm_config` (it was fixed at 0), and the agents panel shows the address of the paper agent asked last when several share one host.
 
 ## Data and licences
 
 - Paper texts: Europe PMC open-access subset, each under its own Creative Commons licence (shown on every paper page).
-- SciFact: Wadden et al. 2020, AllenAI, CC BY-NC 2.0.
-- Demo video: narration and music generated with ElevenLabs; the hello clip is Touko.
+- CITEINTEGRITY: Sarol et al. 2024, MIT. SciFact: Wadden et al. 2020, AllenAI, CC BY-NC 2.0.
 - Code: MIT. `vendor/agentify-website`: Apache 2.0, from cognizant-ai-labs/agentic-web.

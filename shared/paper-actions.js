@@ -1,5 +1,6 @@
 // The paper agent's one site action: search the paper's own text. Shared by the paper page and its bridge.
 import { buildIndex, search, windows } from "./search.js";
+import { paperAsText } from "./prompts.js";
 
 const indexes = new Map();
 export function indexPaper(paper) {
@@ -20,6 +21,22 @@ async function loadFolder(folderUrl) {
 }
 
 export const QUERY_SCHEMA = { type: "string", minLength: 2, maxLength: 300, description: "Words to look for, such as the key terms of the claim." };
+
+/** read_paper (v3 agents): the paper's whole open text, by section. folderUrl is where text.json sits. */
+export function readPaperAction(folderUrl, availability, callerOrigins) {
+  return {
+    name: "read_paper",
+    description: "Read this paper's own open text (title, abstract and body, by section). Changes nothing.",
+    effect: "read",
+    availability,
+    ...(callerOrigins ? { callerOrigins } : {}),
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    execute: async () => {
+      const { paper } = await loadFolder(folderUrl);
+      return { paper: paper.title, text: paperAsText(paper) };
+    },
+  };
+}
 
 /** find_passages for one paper whose text.json sits in folderUrl. */
 export function findPassagesAction(folderUrl, availability, callerOrigins) {

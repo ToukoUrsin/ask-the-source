@@ -12,7 +12,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readPaper, sourceUrl } from "../shared/europepmc.js";
-import { paperAgentRules, LIBRARY_RULES } from "../shared/prompts.js";
+import { paperAgentRules, LIBRARY_RULES, paperAgentRulesV3, LIBRARY_RULES_V3 } from "../shared/prompts.js";
+import crypto from "node:crypto";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -47,7 +48,7 @@ function sharedFiles() {
   write(path.join(OUT, "_headers"), "/*\n  Access-Control-Allow-Origin: *\n");
 }
 
-function manifest({ name, front, description, samples, module }) {
+function manifest({ name, front, description, samples, module, tools = ["find_passages"] }) {
   return {
     brand: description.brand,
     networks: [{ name, front_man: front, hocon: "./" + name + ".network.json", description: description.text, tags: ["agentified-website", "paper-agent"], sample_queries: samples }],
@@ -57,11 +58,11 @@ function manifest({ name, front, description, samples, module }) {
     agent_mcp: { protocol: "nsdeploy-agent-mcp/v1", network: name, front_man: front, available: false, reason: "This is a static bundle; a public MCP facade requires an application host." },
     linking: { protocol: "nsdeploy-link/v1", exports: [{ network: name, front_man: front, aliases: [name, front], url: name }], imports: [], link_updates: { mode: "browser-local" } },
     deployment: { mode: "static", self_contained_runtime: true, browser_mock: false, direct_byok: true, direct_mcp_requires_cors: true, public_mcp_facade: false },
-    actions: { version: 1, module: module, bridge: "./bridge/action-bridge.html", agentTools: ["find_passages"] },
+    actions: { version: 1, module: module, bridge: "./bridge/action-bridge.html", agentTools: tools },
   };
 }
 
-function hocon({ description, samples, front, frontDescription, instructions }) {
+function hocon({ description, samples, front, frontDescription, instructions, llm = '{ "model_name": "alibaba/qwen3.8-flash" }' }) {
   return [
     "# Written by kit/agentify-paper.mjs. Build: node vendor/agentify-website/scripts/build_network.mjs <this file> --manifest agent-manifest.json",
     "{",
@@ -69,7 +70,7 @@ function hocon({ description, samples, front, frontDescription, instructions }) 
     '        "description": ' + JSON.stringify(description) + ",",
     '        "sample_queries": ' + JSON.stringify(samples),
     "    },",
-    '    "llm_config": { "model_name": "alibaba/qwen3.8-flash" },',
+    '    "llm_config": ' + llm + ",",
     '    "max_steps": 8,',
     '    "tools": [',
     "        {",
@@ -87,11 +88,11 @@ function hocon({ description, samples, front, frontDescription, instructions }) 
   ].join("\n");
 }
 
-function build(dir, name) {
+function build(dir, name, depth = 2) {
   const out = execFileSync(process.execPath, [path.join(VENDOR, "scripts/build_network.mjs"), path.join(dir, name + ".hocon"), "--manifest", path.join(dir, "agent-manifest.json"), "--runtime", path.join(OUT, "runtime")], { encoding: "utf8" });
   // One shared runtime for every paper: point the bridge page at it.
   const bridge = path.join(dir, "bridge/action-bridge.html");
-  fs.writeFileSync(bridge, fs.readFileSync(bridge, "utf8").replace('src="../runtime/action-bridge.js"', 'src="../../runtime/action-bridge.js"'));
+  fs.writeFileSync(bridge, fs.readFileSync(bridge, "utf8").replace('src="../runtime/action-bridge.js"', 'src="' + "../".repeat(depth) + 'runtime/action-bridge.js"'));
   return out;
 }
 
@@ -134,7 +135,19 @@ async function agentify(input, index) {
       ["Licence", p.license.startsWith("http") ? '<a href="' + esc(p.license) + '">' + esc(p.license.replace(/^https?:\/\//, "")) + "</a>" : esc(p.license)]],
     note: "Unofficial. Made with the agentify-paper kit from the open-access text in Europe PMC; not written or run by the authors. Authors can publish their own with the same kit." }));
   const log = build(dir, "paper");
-  index.papers[id] = { title, year: p.year, pmcid: p.ids.pmcid, pmid: p.ids.pmid, doi: (p.ids.doi || "").toLowerCase(), license: p.license, agent: url + "paper" };
+  // v3 (what the checker uses since the upgrade): the agent reads its whole paper with read_paper and answers on the
+  // citation-integrity scale, sampled at temperature 1 so a caller can take a majority of several answers. Own folder, so v1 callers are untouched.
+  const d3 = path.join(dir, "v3");
+  write(path.join(d3, "paper.hocon"), hocon({ description: "Ask this paper whether it backs what a citing sentence cites it for. It reads its own whole text and answers with a quote.", samples, front: "paper_agent",
+    frontDescription: "Says whether this paper backs what a citing sentence cites it for, with a sentence quoted word for word from the paper.", instructions: paperAgentRulesV3(title), llm: '{ "model_name": "gpt-6-luna", "temperature": 1 }' }));
+  write(path.join(d3, "agent-manifest.json"), manifest({ name: "paper", front: "paper_agent", description: { brand: title.slice(0, 80), text: "Ask \"" + title + "\" whether it backs a citation." }, samples, module: "./site-actions.js", tools: ["read_paper"] }));
+  const call3 = (avail, callers) => 'readPaperAction(new URL("' + (avail === "bridge" ? "../../" : "../") + '", import.meta.url).href, "' + avail + '"' + (callers ? ", " + callers : "") + ")";
+  write(path.join(d3, "site-actions.js"), '// The v3 agent\'s action: read the whole paper (text.json one folder up).\nimport { readPaperAction } from "../../lib/paper-actions.js";\nexport function registerActions(actions) {\n  actions.register(' + call3("local-only") + ');\n}\n');
+  write(path.join(d3, "links.json"), { networks: {} });
+  write(path.join(d3, "bridge/bridge-actions.js"), '// Shared with every site through the action bridge: the paper text is public, so any origin may ask.\nimport { readPaperAction } from "../../../lib/paper-actions.js";\nexport function registerActions(actions) {\n  actions.register(' + call3("bridge", '["*"]') + ');\n}\n');
+  build(d3, "paper", 3);
+  const sha256 = crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, "text.json"))).digest("hex");
+  index.papers[id] = { title, year: p.year, pmcid: p.ids.pmcid, pmid: p.ids.pmid, doi: (p.ids.doi || "").toLowerCase(), license: p.license, agent: url + "paper", agent3: url + "v3/paper", text: url + "text.json", sha256 };
   console.log("ok " + id + "  " + title.slice(0, 70) + (/warn/i.test(log) ? "\n" + log.split("\n").filter((l) => /warn/i.test(l)).join("\n") : ""));
 }
 
@@ -155,6 +168,16 @@ function library(index) {
     note: "Unofficial. Made with the agentify-paper kit." }));
   build(dir, "oa_library");
   index.library = url + "oa_library";
+  const d3 = path.join(OUT, "library3");
+  write(path.join(d3, "oa_library.hocon"), hocon({ description: "Ask any paper in Europe PMC whether it backs what a citing sentence cites it for. Reads the paper's whole open text and answers with a quote.", samples, front: "library_agent",
+    frontDescription: "Says whether a paper, named by PMCID, PMID or DOI, backs what a citing sentence cites it for, with a sentence quoted word for word from its open text.", instructions: LIBRARY_RULES_V3, llm: '{ "model_name": "gpt-6-luna", "temperature": 1 }' }));
+  write(path.join(d3, "agent-manifest.json"), manifest({ name: "oa_library", front: "library_agent", description: { brand: "Open-access library agent", text: "Ask any open-access paper in Europe PMC whether it backs a citation." }, samples, module: "./site-actions.js", tools: ["read_paper"] }));
+  const call3 = (avail, callers) => 'libraryReadAction("' + avail + '"' + (callers ? ", " + callers : "") + ")";
+  write(path.join(d3, "site-actions.js"), '// The page\'s own copy of the shared action.\nimport { libraryReadAction } from "../lib/library-actions.js";\nexport function registerActions(actions) {\n  actions.register(' + call3("local-only") + ');\n}\n');
+  write(path.join(d3, "links.json"), { networks: {} });
+  write(path.join(d3, "bridge/bridge-actions.js"), '// Shared with every site through the action bridge.\nimport { libraryReadAction } from "../../lib/library-actions.js";\nexport function registerActions(actions) {\n  actions.register(' + call3("bridge", '["*"]') + ');\n}\n');
+  build(d3, "oa_library");
+  index.library3 = (URL_BASE ? new URL("library3/", URL_BASE).href : "./library3/") + "oa_library";
 }
 
 function listPage(index) {

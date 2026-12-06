@@ -14,9 +14,13 @@ export function queryFor(input) {
 }
 
 // Europe PMC often answers 500/502/503 for a moment: try again twice before giving up.
+// Each try gives up after 60 s, so a request Europe PMC never answers cannot hang the page.
 async function fetchRetry(url, signal) {
   for (let t = 0; ; t++) {
-    const r = await fetch(url, { signal });
+    const limit = AbortSignal.timeout(60000);
+    let r;
+    try { r = await fetch(url, { signal: signal ? AbortSignal.any([signal, limit]) : limit }); }
+    catch (e) { if (signal?.aborted || t >= 2) throw e; continue; }
     if (r.ok || r.status < 500 || t >= 2) return r;
     await new Promise((ok) => setTimeout(ok, 800 * (t + 1)));
   }

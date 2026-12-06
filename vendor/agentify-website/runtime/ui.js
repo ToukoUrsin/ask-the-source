@@ -832,7 +832,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       nodeMeta.set(host, meta);
       return meta;
     }
-    if (address && !meta.address) meta.address = address;
+    if (address) meta.address = address; // patched: several paper agents share one host, so show the one asked last
     if (brand || network) {
       const b = splitBrand(brand || network);
       meta.label = b.label || network || meta.label;

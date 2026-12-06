@@ -1,0 +1,310 @@
+{
+ "source": "CITEINTEGRITY test split (Sarol et al., Bioinformatics 2024, PMC11231046, MIT): 606 real citation contexts, 20 cited open-access papers, expert labels",
+ "run": "single pre-registered test run, 2026-12-06 (eval/ci, condition agent3v3, model gpt-6-luna)",
+ "cases": [
+  {
+   "key": "PMC7328313/PMC8306334_1",
+   "group": "pair",
+   "gold": "CONTRADICT",
+   "citing": {
+    "pmcid": "PMC8306334",
+    "title": "Angiotensin-Converting Enzyme 2 (ACE2) as a Potential Diagnostic and Prognostic Biomarker for Chronic Inflammatory Lung Diseases",
+    "year": "2021",
+    "journal": "Genes",
+    "authors": "Marčetić D, Samaržija M, Vukić Dugac A, Knežević J.",
+    "pmid": "34356070",
+    "doi": "10.3390/genes12071054"
+   },
+   "cited": {
+    "pmcid": "PMC7328313",
+    "title": "COVID-19-related Genes in Sputum Cells in Asthma. Relationship to Demographic Features and Corticosteroids",
+    "year": "2020",
+    "journal": "American journal of respiratory and critical care medicine",
+    "authors": "Peters MC, Sajuthi S, Deford P, Christenson S, Rios CL, Montgomery MT, Woodruff PG, Mauger DT, Erzurum SC, Johansson MW, Denlinger LC, Jarjour NN, Castro M, Hastie AT, Moore W, Ortega VE, Bleecker ER, Wenzel SE, Israel E, Levy BD, Seibold MA, Fahy JV.",
+    "pmid": "32348692",
+    "doi": "10.1164/rccm.202003-0821oc"
+   },
+   "claim": "ACE2 levels in the sputum of asthma patients are greater than those of the healthy population [this paper]",
+   "before": "Due to the fact that AT1R antagonists and Ang 1-7 proved to be promising in preventing eosinophilic infiltrates and airway hyperactivity in animal models [], as well as moderating allergic asthma [], it is to be expected that ACE2 will find its place in the pathophysiology of asthma, given the fact that",
+   "multi": false,
+   "recorded": {
+    "label": "contradicted",
+    "verdict": "contradicts",
+    "quote": "“The expression of ACE2 and TMPRSS2 did not differ significantly in health and in asthma (Figures 1A and 1B).”",
+    "why": "The claim says sputum ACE2 is greater in asthma, but the paper reports no significant difference from healthy controls.",
+    "votes": [
+     "contradicted",
+     "contradicted",
+     "contradicted"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC7328313/PMC9514860_1",
+   "group": "pair",
+   "gold": "CONTRADICT",
+   "citing": {
+    "pmcid": "PMC9514860",
+    "title": "In-hospital severe COVID-19 in a philanthropic tertiary hospital setting: is asthma a concern? A retrospective study",
+    "year": "2022",
+    "journal": "Sao Paulo medical journal = Revista paulista de medicina",
+    "authors": "Rojas GA, Ost FN, Stirbulov R, Simões O.",
+    "pmid": "35920529",
+    "doi": "10.1590/1516-3180.2021.0403.r2.15122021"
+   },
+   "cited": {
+    "pmcid": "PMC7328313",
+    "title": "COVID-19-related Genes in Sputum Cells in Asthma. Relationship to Demographic Features and Corticosteroids",
+    "year": "2020",
+    "journal": "American journal of respiratory and critical care medicine",
+    "authors": "Peters MC, Sajuthi S, Deford P, Christenson S, Rios CL, Montgomery MT, Woodruff PG, Mauger DT, Erzurum SC, Johansson MW, Denlinger LC, Jarjour NN, Castro M, Hastie AT, Moore W, Ortega VE, Bleecker ER, Wenzel SE, Israel E, Levy BD, Seibold MA, Fahy JV.",
+    "pmid": "32348692",
+    "doi": "10.1164/rccm.202003-0821oc"
+   },
+   "claim": "Reduced expression of angiotensin-converting enzyme 2 (ACE2), identified as one of the key receptors for viral cellular entry, [this paper] has been observed in asthmatics.",
+   "before": "",
+   "multi": false,
+   "recorded": {
+    "label": "not_found",
+    "verdict": "does_not_say",
+    "quote": "“The expression of ACE2 and TMPRSS2 did not differ significantly in health and in asthma”",
+    "why": "The claim says ACE2 expression is reduced in asthmatics, but the paper reports no significant difference between asthma and healthy participants.",
+    "votes": [
+     "not_found",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC6954302/PMC7520874_1",
+   "group": "caught",
+   "gold": "NOT_SUBSTANTIATE",
+   "citing": {
+    "pmcid": "PMC7520874",
+    "title": "Current status of COVID-19 treatment: An opinion review",
+    "year": "2020",
+    "journal": "World journal of virology",
+    "authors": "Di Franco S, Alfieri A, Petrou S, Damiani G, Passavanti MB, Pace MC, Leone S, Fiore M.",
+    "pmid": "33024717",
+    "doi": "10.5501/wjv.v9.i3.27"
+   },
+   "cited": {
+    "pmcid": "PMC6954302",
+    "title": "Comparative therapeutic efficacy of remdesivir and combination lopinavir, ritonavir, and interferon beta against MERS-CoV",
+    "year": "2020",
+    "journal": "Nature communications",
+    "authors": "Sheahan TP, Sims AC, Leist SR, Schäfer A, Won J, Brown AJ, Montgomery SA, Hogg A, Babusis D, Clarke MO, Spahn JE, Bauer L, Sellers S, Porter D, Feng JY, Cihlar T, Jordan R, Denison MR, Baric RS.",
+    "pmid": "31924756",
+    "doi": "10.1038/s41467-019-13940-6"
+   },
+   "claim": "Their use in combination allows the increase in half-life of lopinavir by enzymatic induction[this paper]. Lopinavir and ritonavir",
+   "before": "Lopinavir and ritonavir are protease inhibitors used in HIV infections.",
+   "multi": false,
+   "recorded": {
+    "label": "not_found",
+    "verdict": "does_not_say",
+    "quote": "“LPV is a human immunodeficiency virus 1 (HIV-1) protease inhibitor that is usually combined with RTV to increase LPV half-life through the inhibition of cytochrome P450.”",
+    "why": "The claim says the combination increases lopinavir’s half-life by enzymatic induction, but the paper attributes the increase to cytochrome P450 inhibition.",
+    "votes": [
+     "supported",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC8136807/PMC8570417_1",
+   "group": "caught",
+   "gold": "NOT_SUBSTANTIATE",
+   "citing": {
+    "pmcid": "PMC8570417",
+    "title": "Crohn's and Colitis Canada's 2021 Impact of COVID-19 and Inflammatory Bowel Disease in Canada: Risk Factors and Medications",
+    "year": "2021",
+    "journal": "Journal of the Canadian Association of Gastroenterology",
+    "authors": "Targownik LE, Bernstein CN, Lakatos PL, Murthy SK, Benchimol EI, Bitton A, Huang JG, Kuenzig ME, Jones JL, Kaplan GG, Lee K, Mukhtar MS, Tandon P, Windsor JW, Panaccione R.",
+    "pmid": "34755038",
+    "doi": "10.1093/jcag/gwab032"
+   },
+   "cited": {
+    "pmcid": "PMC8136807",
+    "title": "Effect of IBD medications on COVID-19 outcomes: results from an international registry",
+    "year": "2021",
+    "journal": "Gut",
+    "authors": "Ungaro RC, Brenner EJ, Gearry RB, Kaplan GG, Kissous-Hunt M, Lewis JD, Ng SC, Rahier JF, Reinisch W, Steinwurz F, Underwood FE, Zhang X, Colombel JF, Kappelman MD.",
+    "pmid": "33082265",
+    "doi": "10.1136/gutjnl-2020-322539"
+   },
+   "claim": "As of the end of April 2021, the SECURE-IBD database has nearly 6000 cases, of whom 15% were hospitalized for severe COVID-19 ([this paper]).",
+   "before": "",
+   "multi": false,
+   "recorded": {
+    "label": "not_found",
+    "verdict": "does_not_say",
+    "quote": "“For the current analyses, we used SECURE-IBD data collected from inception (13 March 2020) to 9 June 2020.”",
+    "why": "The claim says the registry had nearly 6,000 cases and 15% hospitalized for severe COVID-19 by April 2021, but this paper analyzes 1,439 cases through June 2020 and reports 7.8% with severe COVID-19.",
+    "votes": [
+     "not_found",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC2848616/PMC4399516_2",
+   "group": "caught",
+   "gold": "CONTRADICT",
+   "citing": {
+    "pmcid": "PMC4399516",
+    "title": "Activation of mTOR: a culprit of Alzheimer's disease?",
+    "year": "2015",
+    "journal": "Neuropsychiatric disease and treatment",
+    "authors": "Cai Z, Chen G, He W, Xiao M, Yan LJ.",
+    "pmid": "25914534",
+    "doi": "10.2147/ndt.s75717"
+   },
+   "cited": {
+    "pmcid": "PMC2848616",
+    "title": "Inhibition of mTOR by rapamycin abolishes cognitive deficits and reduces amyloid-beta levels in a mouse model of Alzheimer's disease",
+    "year": "2010",
+    "journal": "PloS one",
+    "authors": "Spilman P, Podlutskaya N, Hart MJ, Debnath J, Gorostiza O, Bredesen D, Richardson A, Strong R, Galvan V.",
+    "pmid": "20376313",
+    "doi": "10.1371/journal.pone.0009979"
+   },
+   "claim": "mTOR also modulates the metabolism of APP by regulating β- and γ-secretase.[this paper]",
+   "before": "Increasing evidence highlights that the activation of mTOR is an enhancer of Aβ generation an mTOR, an inhibitor of autophagy, decreases the Aβ clearance of the autophagy/lysosome system which accounts for the clearance of abnormal proteins.",
+   "multi": true,
+   "recorded": {
+    "label": "contradicted",
+    "verdict": "contradicts",
+    "quote": "The reduction in Aβ42 in PDAPP brains did not likely arise from changes in production, since the abundance of C99, the C-terminal product of β-secretase cleavage of APP, as well the levels of expression of hAPP were unchanged by rapamycin ( Fig. 2f–h ).",
+    "why": "The claim says mTOR regulates APP metabolism via β- and γ-secretase, but this paper reports unchanged C99 and does not attribute the Aβ42 reduction to altered production.",
+    "votes": [
+     "contradicted",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC2811155/PMC2995166_4",
+   "group": "caught",
+   "gold": "NOT_SUBSTANTIATE",
+   "citing": {
+    "pmcid": "PMC2995166",
+    "title": "Mitochondrial membrane potential regulates PINK1 import and proteolytic destabilization by PARL",
+    "year": "2010",
+    "journal": "The Journal of cell biology",
+    "authors": "Jin SM, Lazarou M, Wang C, Kane LA, Narendra DP, Youle RJ.",
+    "pmid": "21115803",
+    "doi": "10.1083/jcb.201008084"
+   },
+   "cited": {
+    "pmcid": "PMC2811155",
+    "title": "PINK1 is selectively stabilized on impaired mitochondria to activate Parkin",
+    "year": "2010",
+    "journal": "PLoS biology",
+    "authors": "Narendra DP, Jin SM, Tanaka A, Suen DF, Gautier CA, Shen J, Cookson MR, Youle RJ.",
+    "pmid": "20126261",
+    "doi": "10.1371/journal.pbio.1000298"
+   },
+   "claim": "insufficient knockdown of endogenous PARL in HeLa cells and to insufficient expression of ectopic PINK1 in PARL knockout (KO) mouse embryonic fibroblasts (MEFs; [this paper]).",
+   "before": "This contrasts with our previous work using short hairpin RNAi targeting a different site in PARL mRNA that was interpreted to exclude PARL as a protease for PINK1 cleavage, likely owing to",
+   "multi": false,
+   "recorded": {
+    "label": "contradicted",
+    "verdict": "contradicts",
+    "quote": "Together, these results suggest that PARL is dispensable for PINK1 cleavage.",
+    "why": "The claim attributes the earlier interpretation to insufficient PARL knockdown or ectopic PINK1 expression, but this paper reports PARL knockdown and PARL-knockout MEF results without stating either was insufficient.",
+    "votes": [
+     "contradicted",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC7328313/PMC8162251_2",
+   "group": "missed",
+   "gold": "CONTRADICT",
+   "citing": {
+    "pmcid": "PMC8162251",
+    "title": "Bioinformatic HLA Studies in the Context of SARS-CoV-2 Pandemic and Review on Association of HLA Alleles with Preexisting Medical Conditions",
+    "year": "2021",
+    "journal": "BioMed research international",
+    "authors": "Mobini Kesheh M, Shavandi S, Hosseini P, Kakavand-Ghalehnoei R, Keyvani H.",
+    "pmid": "34136572",
+    "doi": "10.1155/2021/6693909"
+   },
+   "cited": {
+    "pmcid": "PMC7328313",
+    "title": "COVID-19-related Genes in Sputum Cells in Asthma. Relationship to Demographic Features and Corticosteroids",
+    "year": "2020",
+    "journal": "American journal of respiratory and critical care medicine",
+    "authors": "Peters MC, Sajuthi S, Deford P, Christenson S, Rios CL, Montgomery MT, Woodruff PG, Mauger DT, Erzurum SC, Johansson MW, Denlinger LC, Jarjour NN, Castro M, Hastie AT, Moore W, Ortega VE, Bleecker ER, Wenzel SE, Israel E, Levy BD, Seibold MA, Fahy JV.",
+    "pmid": "32348692",
+    "doi": "10.1164/rccm.202003-0821oc"
+   },
+   "claim": "Increased expression of TMPRSS2 in asthmatic patients may predispose them to COVID-19 [this paper].",
+   "before": "TMPRSS2, a transmembrane protease serine 2, is essential for SARS-CoV-2 cell entry through viral spike protein cleavage.",
+   "multi": true,
+   "recorded": {
+    "label": "partial",
+    "verdict": "partly",
+    "quote": "“The expression of ACE2 and TMPRSS2 did not differ significantly in health and in asthma (Figures 1A and 1B).”",
+    "why": "The paper finds no overall increase in TMPRSS2 expression in asthma, though it reports higher expression in certain asthma subgroups and suggests these may face greater COVID-19 susceptibility.",
+    "votes": [
+     "partial",
+     "partial",
+     "partial"
+    ],
+    "code": "ddde421f0f91"
+   }
+  },
+  {
+   "key": "PMC2811155/PMC2995477_1",
+   "group": "false_alarm",
+   "gold": "ACCURATE",
+   "citing": {
+    "pmcid": "PMC2995477",
+    "title": "Structural determinants of PINK1 topology and dual subcellular distribution",
+    "year": "2010",
+    "journal": "BMC cell biology",
+    "authors": "Lin W, Kang UJ.",
+    "pmid": "21092208",
+    "doi": "10.1186/1471-2121-11-90"
+   },
+   "cited": {
+    "pmcid": "PMC2811155",
+    "title": "PINK1 is selectively stabilized on impaired mitochondria to activate Parkin",
+    "year": "2010",
+    "journal": "PLoS biology",
+    "authors": "Narendra DP, Jin SM, Tanaka A, Suen DF, Gautier CA, Shen J, Cookson MR, Youle RJ.",
+    "pmid": "20126261",
+    "doi": "10.1371/journal.pbio.1000298"
+   },
+   "claim": "endogenous PINK1 behaves similarly to the overexpressed PINK1 counterparts in that PINK1 FL accumulates under valinomycin treatment and PINK1 Δ1 and Δ2 accumulate under proteasome inhibitor treatment [this paper].",
+   "before": "We and others have previously demonstrated that",
+   "multi": true,
+   "recorded": {
+    "label": "not_found",
+    "verdict": "does_not_say",
+    "quote": "“This ∼63-kDa band also increases in the mitochondria-rich membrane fraction following treatment with valinomycin, which, unlike CCCP, depolarizes mitochondria by permeabilizing the membrane to K+”",
+    "why": "The paper supports endogenous full-length PINK1 accumulation with valinomycin, but does not report endogenous PINK1 Δ1 and Δ2 accumulating with proteasome inhibition.",
+    "votes": [
+     "not_found",
+     "not_found",
+     "not_found"
+    ],
+    "code": "ddde421f0f91"
+   }
+  }
+ ]
+}

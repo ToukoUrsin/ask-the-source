@@ -1,26 +1,16 @@
 // The site actions the checker agent calls as website_* tools. Each wraps a function the page itself uses.
-import { getCitation, recordVerdict, listCitations } from "./app.js";
+import { checkCitation, listCitations } from "./app.js";
 
 export function registerActions(actions) {
   actions.register({
-    name: "get_citation",
-    description: "Read one citing sentence and one reference it cites, and link cited_paper to that paper's agent. Returns the exact request to send to cited_paper. Call it before cited_paper.",
-    effect: "read",
+    name: "check_citation",
+    description: "Check one reference of one citing sentence: the page asks that cited paper's own agent on its own site 3 times (after the visitor agrees on a consent card), checks every quote word for word against the paper's text, takes the majority and sets the label. Returns the label, the reason, how many answers agree and the quote.",
+    effect: "write",
     availability: "local-only",
     inputSchema: { type: "object", additionalProperties: false, required: ["citation"], properties: {
       citation: { type: "integer", minimum: 1, maximum: 2000, description: "The citation number on the page." },
       reference: { type: "string", maxLength: 80, description: "The reference label, such as 12, as the visitor or the page gives it. Leave out when the sentence cites one paper." } } },
-    execute: getCitation,
-  });
-  actions.register({
-    name: "record_verdict",
-    description: "After cited_paper answered, let the page read that answer, check its quote word for word against the paper's text and set the label. Returns the label and the reason.",
-    effect: "write",
-    availability: "local-only",
-    inputSchema: { type: "object", additionalProperties: false, required: ["citation"], properties: {
-      citation: { type: "integer", minimum: 1, maximum: 2000, description: "The same citation number as in website_get_citation." },
-      reference: { type: "string", maxLength: 80, description: "The same reference as in website_get_citation." } } },
-    execute: recordVerdict,
+    execute: checkCitation,
   });
   actions.register({
     name: "list_citations",

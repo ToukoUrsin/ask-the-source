@@ -1,6 +1,13 @@
-# The official nginx image fills in ${RELAY_TOKEN} (a Fly secret) when it starts.
-limit_req_zone $binary_remote_addr zone=llm:10m rate=30r/m;
-limit_req_zone $server_name zone=llm_all:1m rate=120r/m;
+# The official nginx image fills in the RELAY_TOKEN, RELAY_TOKEN2 and RELAY_TOKEN3 Fly secrets when it starts.
+# One check asks the cited paper's agent 3 times in parallel (6 model calls), and "Check all" runs 4 checks at once.
+limit_req_zone $binary_remote_addr zone=llm:10m rate=120r/m;
+limit_req_zone $server_name zone=llm_all:1m rate=240r/m;
+# Spread calls over the entry's relay tokens (each is rate-limited on its own; one spending cap covers them all).
+split_clients "$request_id" $relay_tok {
+  34% "${RELAY_TOKEN}";
+  33% "${RELAY_TOKEN2}";
+  *   "${RELAY_TOKEN3}";
+}
 # Pages allowed to use the paid model route: this checker and its paper-agent site.
 map $http_origin $llm_origin_ok {
   default 0;
@@ -33,14 +40,14 @@ server {
       return 204;
     }
     if ($request_method != POST) { return 405; }
-    limit_req zone=llm burst=20 nodelay;
-    limit_req zone=llm_all burst=40 nodelay;
+    limit_req zone=llm burst=60 nodelay;
+    limit_req zone=llm_all burst=120 nodelay;
     limit_req_status 429;
-    client_max_body_size 256k;
+    client_max_body_size 1m;
     proxy_pass https://hk-llm-relay.fly.dev/v1/chat/completions;
     proxy_ssl_server_name on;
     proxy_set_header Host hk-llm-relay.fly.dev;
-    proxy_set_header Authorization "Bearer ${RELAY_TOKEN}";
+    proxy_set_header Authorization "Bearer $relay_tok";
     proxy_set_header Cookie "";
     proxy_hide_header Access-Control-Allow-Origin;
     proxy_read_timeout 120s;

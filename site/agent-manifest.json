@@ -11,7 +11,7 @@
         "citation-check"
       ],
       "sample_queries": [
-        "Check citation 12, reference 3.",
+        "Check citation 9.",
         "Which citations have no supporting paper so far?",
         "What does citation 7 say, and which papers does it cite?",
         "Can you fix the paper or email its authors?"
@@ -31,7 +31,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls the paper agents in allowed_peers after the visitor agrees, plus page-local actions. The page links other paper agents only when an open index names them for a cited paper."
+    "note": "Page code asks the paper agents in allowed_peers (each cited paper's own agent, or the library agent) through the runtime after the visitor agrees on a consent card, 3 answers per check. It links only agents that the open index names for a cited paper."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -74,8 +74,7 @@
     "module": "./checker-actions.js",
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
-      "get_citation",
-      "record_verdict",
+      "check_citation",
       "list_citations"
     ]
   }
