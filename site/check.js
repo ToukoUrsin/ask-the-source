@@ -125,7 +125,9 @@ export async function trustChecks(agent, quote, paperId) {
     try {
       const p = await europePmcCopy(paperId);
       const txt = p && p.textKind !== "none" ? plain(p) : "";
-      out.independent = txt ? (verifyQuote(quote, txt).ok ? "ok" : "bad") : "error";
+      // Only a full text can prove a quote absent; an abstract (full text did not load) cannot.
+      const found = txt ? verifyQuote(quote, txt).ok : false;
+      out.independent = found ? "ok" : p?.textKind === "full" ? "bad" : "error";
       out.independentKind = p?.textKind || "";
     } catch { out.independent = "error"; }
   }

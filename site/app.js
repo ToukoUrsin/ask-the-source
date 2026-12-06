@@ -377,6 +377,7 @@ export async function checkPair(n, rid) {
   const key = App.key(c.n, rid);
   if (App.running.has(key)) return null; // already being asked
   App.running.set(key, { done: 0, of: VOTES }); renderLive(c.n);
+  const pid = r.pmcid || r.pmid || r.doi || r.agent.id; if (pid) europePmcCopy(pid).catch(() => {}); // fetch the independent copy while the agent answers
   App.pending = { n: c.n, rid, url: r.agent.url3 || r.agent.url, title: r.title || r.label };
   try {
     const res = await askPaper(e, { agent: r.agent, request: requestFor(c, r), label: "Agent of “" + String(r.title || r.label).slice(0, 70) + "”",
@@ -566,7 +567,7 @@ function caseCard(cs, { big = false } = {}) {
     (res.quote ? '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" : "") +
     (res.why ? '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>" : "") +
     (t ? (t.hash === "ok" ? '<p class="qcheck ok">✓ Agent\'s text matches its published SHA-256.</p>' : t.hash === "bad" ? '<p class="qcheck bad">✗ Agent\'s text does not match its published SHA-256.</p>' : "") + mirrorHtml(t) +
-      (t.independent === "ok" ? '<p class="qcheck ok">✓ Quote found word for word in Europe PMC\'s own copy, fetched by this page.</p>' : t.independent === "bad" ? '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy: it does not count.</p>' : "") : "") +
+      (t.independent === "ok" ? '<p class="qcheck ok">✓ Quote found word for word in Europe PMC\'s own copy, fetched by this page.</p>' : t.independent === "bad" ? '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy' + (flagged(res.label) ? ", so it is not confirmed." : ": the verdict does not count.") + "</p>" : t.independent === "error" ? '<p class="qcheck">Europe PMC\'s full text did not load just now; the quote was checked against the agent\'s text only.</p>' : "") : "") +
     "</div>" +
     '<p class="prov">' + (live ? "Live just now · " + esc(shortUrl(live.agent)) + " · " + (live.ms / 1000).toFixed(1) + " s" : "Recorded in the pre-registered test run") + " · " + (right ? '<span class="right">matches the experts: both say ' + (flagged(res.label) ? "not backed" : "backed") + "</span>" : '<span class="wrong">' + (MAJOR.has(cs.gold) ? "missed" : "false alarm") + "</span>") + "</p>" +
     (run ? '<p class="running" role="status"><span class="spin" aria-hidden="true"></span>Asking the study\'s agent: ' + run.done + " of " + run.of + " answers in…</p>" : "") +
@@ -595,9 +596,11 @@ async function askCase(key) {
     const srcText = agent.kind === "paper"
       ? async () => { const t = await agentText(agent.text); return { text: plain(t.paper), kind: t.paper.textKind || "full" }; }
       : async () => { const p = await europePmcCopy(agent.id); return { text: p && p.textKind !== "none" ? plain(p) : "", kind: p?.textKind || "" }; };
+    europePmcCopy(cs.cited.pmcid).catch(() => {}); // start the independent copy now, so the trust check is ready with the answers
     const res = await askPaper(e, { agent, request: citationRequest(cs.claim, { before: cs.before, multi: cs.multi, paperId: agent.kind === "library" ? agent.id : "" }),
       label: "Agent of “" + cs.cited.title.slice(0, 70) + "”", srcText, onProgress: (done, of) => { App.caseRun.set(key, { done, of }); renderCases(); } });
     if (res.declined) { App.caseRun.delete(key); renderCases(); return; }
+    if (res.votes?.length && res.votes.every((v) => v.error)) throw new Error("The model did not answer just now (" + String(res.votes[0].error).slice(0, 120) + "). Press the button to try again.");
     res.trust = await trustChecks(agent, res.quote, cs.cited.pmcid);
     if ((res.trust.independent === "bad" || res.trust.hash === "bad") && !flagged(res.label)) { res.label = "not_found"; res.reason = "the quote did not pass the independent check"; }
     App.caseLive.set(key, res); App.caseRun.delete(key);

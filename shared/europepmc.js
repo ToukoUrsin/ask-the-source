@@ -66,7 +66,7 @@ const NCBI = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&r
 export async function fullTextXML(pmcid, { signal } = {}) {
   let status = 0;
   try {
-    const t = AbortSignal.timeout(10000);
+    const t = AbortSignal.timeout(25000); // Europe PMC's full text can take 15 s or more on a busy day
     const r = await fetch(API + pmcid + "/fullTextXML", { signal: signal ? AbortSignal.any([signal, t]) : t });
     if (r.ok) return r.text();
     status = r.status;
