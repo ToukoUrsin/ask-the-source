@@ -174,3 +174,5 @@ body.failed .reader, body.failed .detail, body.failed .legend, body.failed .stri
 /* Pasted manuscript */
 .ms{margin-top:14px;max-width:760px}.ms summary{cursor:pointer;font-weight:600;color:var(--ink)}.ms textarea{width:100%;margin-top:10px;font:13px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1px solid #d6d3cd;border-radius:8px;background:#fff;box-sizing:border-box}
 .ms-note{font-size:13px;color:var(--ink2);margin:8px 0}.ms-error{color:var(--bad);font-size:14px}.ms-go{background:#111;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}.ms-ex{background:none;border:1px solid #c9c6c0;border-radius:8px;padding:8px 14px;cursor:pointer}
+@media (max-width:600px){.top nav a{display:none}.top nav{-webkit-mask-image:none;mask-image:none;padding-right:0}}
+.pair-note{font-size:14px;color:var(--ink2);margin:10px 0 0;max-width:900px}.pair-note a{font-weight:600;color:var(--ink)}

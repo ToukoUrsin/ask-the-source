@@ -602,7 +602,11 @@ function caseCard(cs, { big = false } = {}) {
     '<p class="gold"><span class="k">Expert label</span> <b>' + esc(GOLD[cs.gold] || cs.gold) + "</b></p>" +
     '<div class="answer">' +
     '<p class="k">[this paper] = ' + '<a href="https://europepmc.org/article/PMC/' + esc(d.pmcid) + '">' + esc(d.title) + "</a>" + (d.year ? " (" + esc(d.year) + ")" : "") + "</p>" +
-    '<p class="verdict"><span class="chip s-' + esc(res.label) + '">' + esc(LABELS[res.label]?.name || res.label) + '</span> <span class="votes">' + vs.map((l) => '<i class="vote s-' + esc(l) + '" title="' + esc(LABELS[l]?.name || l) + '"></i>').join("") + " " + agree + " of " + (vs.length || 1) + " answers " + sideWord(res.label) + "</span></p>" +
+    '<p class="verdict"><span class="chip s-' + esc(res.label) + '">' + esc(LABELS[res.label]?.name || res.label) + '</span> <span class="votes">' + vs.map((l) => '<i class="vote s-' + esc(l) + '" title="' + esc(LABELS[l]?.name || l) + '"></i>').join("") + " " + agree + " of " + (vs.length || 1) + " answers " + sideWord(res.label) + (() => {
+      // Sampled answers on the same side can differ in strength ("contradicted" vs "not backed"): show the split.
+      const side = vs.filter((l) => flagged(l) === flagged(res.label)); const kinds = [...new Set(side)];
+      return kinds.length > 1 ? " (" + kinds.map((l) => side.filter((x) => x === l).length + " " + (LABELS[l]?.name || l).toLowerCase()).join(", ") + ")" : "";
+    })() + "</span></p>" +
     (res.quote ? '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" : "") +
     (res.why ? '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>" : "") +
     (t ? (t.hash === "ok" ? '<p class="qcheck ok">✓ Agent\'s text matches its published SHA-256.</p>' : t.hash === "bad" ? '<p class="qcheck bad">✗ Agent\'s text does not match its published SHA-256.</p>' : "") + mirrorHtml(t) +
