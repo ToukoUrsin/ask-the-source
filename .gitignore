@@ -9,6 +9,7 @@ site/data/numbers.json
 _site/
 .env
 .relay-token
-eval/ci/out/
+eval/ci/out/*
+!eval/ci/out/answers.jsonl
 .relay-token*
 _old/

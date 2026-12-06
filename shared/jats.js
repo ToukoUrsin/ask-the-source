@@ -41,6 +41,7 @@ export function meta(xml) {
     year: strip(first(front, /<pub-date[^>]*>[\s\S]*?<year>(\d{4})<\/year>/)),
     ids: { pmcid: ids.pmcid ? (ids.pmcid.startsWith("PMC") ? ids.pmcid : "PMC" + ids.pmcid) : (ids.pmc ? "PMC" + ids.pmc.replace(/^PMC/, "") : ""), pmid: ids.pmid || "", doi: ids.doi || "" },
     license: lic.trim(),
+    abstract: strip(first(front, /<abstract(?:\s[^>]*)?>([\s\S]*?)<\/abstract>/)).slice(0, 2000),
   };
 }
 

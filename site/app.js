@@ -122,11 +122,16 @@ export function sentenceStatus(c) {
   return "not_found";
 }
 
+// A sentence that judges the cited paper (an error, an omission, a design choice) asks for something a paper rarely says about itself.
+const CRITIQUE = /\b(conflicts? with|discrepanc\w*|inconsistent with|unresolved|rather than|did not report|does not report|not reported|fail(?:s|ed) to|mix(?:es|ed)? \w+ with)\b/i;
+export const critiques = (sentence) => CRITIQUE.test(sentence || "");
+
 function counts() {
   const c = { supported: 0, partial: 0, not_found: 0, contradicted: 0, unavailable: 0, unchecked: 0 };
-  c.partialAbstract = 0;
+  c.partialAbstract = 0; c.critique = 0;
   for (const x of App.paper.citations) {
     const s = sentenceStatus(x); c[s]++;
+    if (s === "not_found" && critiques(x.sentence)) c.critique++;
     if (s === "partial" && x.refs.every((r) => { const v = App.results.get(App.key(x.n, r)); return !v || v.label !== "partial" || v.basis === "abstract"; })) c.partialAbstract++;
   }
   return c;
@@ -148,13 +153,13 @@ function renderHead() {
   const sub = () => '<span class="sub">' + [[c.supported, "backed"], [c.partial, "loosely" + (c.partialAbstract ? " (" + c.partialAbstract + " read from an abstract only)" : "")], [c.not_found, "not backed"], [c.contradicted, "contradicted"], [c.unavailable, "can't be checked"], [c.unchecked, "not checked yet"]].filter(([v]) => v).map(([v, t]) => v + " " + t).join(" · ") + "</span>" + batchBar(c);
   if (checked >= 5) {
     h.innerHTML = '<span class="big">' + c.supported + " of " + checked + "</span> checked citing sentences are backed by a paper they cite. " + c.partial + " more only loosely." +
-      (c.not_found ? ' <span class="flag">' + c.not_found + (c.not_found === 1 ? " is" : " are") + " not backed by the source.</span>" : "") +
+      (c.not_found ? ' <span class="flag">' + c.not_found + (c.not_found === 1 ? " is" : " are") + " not backed by the source" + (c.critique ? " (in " + c.critique + " of them the citing paper is criticising the paper it cites, which that paper cannot state about itself: read those by hand)" : "") + ".</span>" : "") +
       (c.contradicted ? ' <span class="flag red">' + c.contradicted + " contradicted by the paper.</span>" : "") + sub();
   } else if (checked) {
     h.innerHTML = '<span class="big">' + checked + " of " + App.paper.citations.length + "</span> citing sentences checked so far. Check more for a fair picture." + sub();
   } else {
     h.innerHTML = '<span class="big">' + App.paper.citations.length + "</span> citing sentences. Click one, then ask the paper it cites." +
-      '<span class="sub">' + (c.unavailable ? c.unavailable + " cite papers with no open text or ID. " : "") + "Checks run in your browser.</span>" + batchBar(c);
+      '<span class="sub">' + (c.unavailable ? c.unavailable + (c.unavailable === 1 ? " cites a paper" : " cite papers") + " with no open text or ID. " : "") + "Checks run in your browser.</span>" + batchBar(c);
   }
   for (const li of document.querySelectorAll(".legend li")) li.hidden = !c[li.querySelector("i").className.split("s-")[1]];
   const run = App.run;
@@ -193,6 +198,7 @@ function renderDetail() {
   const shown = App.paper.sections.flatMap((s) => s.paragraphs.flat()).find((x) => x.n === c.n)?.text || c.sentence;
   el.innerHTML = '<div class="d-head"><p class="k">Citation ' + c.n + " · " + esc(c.section) + '</p><button class="close" aria-label="Close">×</button></div>' +
     '<p class="chip s-' + st + '">' + esc(LABELS[st].name) + "</p>" +
+    (st === "not_found" && critiques(c.sentence) ? '<p class="muted">This sentence judges the cited paper (an error, an omission or a design choice). A paper rarely says that about itself, so orange here means "read it by hand", not "miscited".</p>' : "") +
     '<blockquote class="claim">' + esc(shown) + "</blockquote>" +
     '<p class="k">' + (c.refs.length === 1 ? "The paper it cites" : "The " + c.refs.length + " papers it cites") + "</p>" +
     c.refs.map((rid) => refCard(c, rid)).join("");
@@ -313,7 +319,7 @@ export async function bootAgent() {
     // Name the paper on the consent card instead of the slot.
     const consent = e.onConsent;
     e.onConsent = (info) => {
-      if (info?.peerLabel === "cited_paper" && App.pending) info = { ...info, peerLabel: "Agent of “" + App.pending.title.slice(0, 70) + (App.pending.title.length > 70 ? "…" : "") + "”" };
+      if (info?.peerLabel === "cited_paper" && App.linked) info = { ...info, peerLabel: "Agent of “" + App.linked.slice(0, 70) + (App.linked.length > 70 ? "…" : "") + "”" };
       return rec ? "always" : consent ? consent(info) : "allow";
     };
     const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
@@ -369,6 +375,7 @@ export async function checkPair(n, rid) {
   const c = App.paper.citations.find((x) => x.n === +n); const r = App.paper.refs[rid];
   if (!c || !r?.agent) return null;
   const key = App.key(c.n, rid);
+  if (App.running.has(key)) return null; // already being asked
   App.running.set(key, { done: 0, of: VOTES }); renderLive(c.n);
   App.pending = { n: c.n, rid, url: r.agent.url3 || r.agent.url, title: r.title || r.label };
   try {
@@ -387,12 +394,15 @@ export async function checkPair(n, rid) {
 async function verifyTrust(n, rid) {
   const key = App.key(n, rid); const res = App.results.get(key); const r = App.paper.refs[rid];
   if (!res || !r?.agent) return;
+  const token = {}; res.trustToken = token;
   res.trust = { hash: "pending", independent: res.quote ? "pending" : "none" }; if (App.selected === n) renderDetail();
-  const t = await trustChecks(r.agent, res.quote, r.pmcid || r.pmid || r.doi || r.agent.id);
-  const cur = App.results.get(key); if (cur !== res) return;
-  res.trust = t;
-  if ((t.independent === "bad" || t.hash === "bad") && res.label !== "not_found" && res.label !== "unavailable") {
-    res.label = "not_found"; res.reason = t.hash === "bad" ? "the paper agent's text does not match the hash published for it, so its verdict does not count" : "the quote is not in Europe PMC's own copy of the paper, so the verdict does not count";
+  let t;
+  try { t = await trustChecks(r.agent, res.quote, r.pmcid || r.pmid || r.doi || r.agent.id); } catch { t = { hash: "error", independent: "error" }; }
+  // The result may have been copied since (saved, re-rendered): update whichever copy holds this run.
+  const cur = App.results.get(key); if (!cur || (cur !== res && cur.trustToken !== token)) return;
+  cur.trust = t;
+  if ((t.independent === "bad" || t.hash === "bad") && cur.label !== "not_found" && cur.label !== "unavailable") {
+    cur.label = "not_found"; cur.reason = t.hash === "bad" ? "the paper agent's text does not match the hash published for it, so its verdict does not count" : "the quote is not in Europe PMC's own copy of the paper, so the verdict does not count";
   }
   saveLive(); renderHead(); renderStrip(); renderReader(); if (App.selected === n) renderDetail();
 }
@@ -448,6 +458,7 @@ export async function linkPaper({ citation, reference }) {
   const url = r.agent.url3 || r.agent.url;
   const e = App.engine || await bootAgent();
   e.top.network.setLink("cited_paper", url);
+  App.linked = String(r.title || r.label || rid);
   e.runtimeAllowedPeers?.add(new URL(url).origin);
   select(c.n, { scroll: false });
   return { ok: true, citation: c.n, reference: r.label || rid, paper: r.title, first_author: r.firstAuthor || "", year: r.year || "", agent: shortUrl(url),
@@ -473,7 +484,9 @@ export async function checkCitation({ citation, reference }) {
 
 export function listCitations() {
   const out = App.paper.citations.map((c) => ({ citation: c.n, section: c.section, status: LABELS[sentenceStatus(c)].name, references: c.refs.map((r) => { const x = App.paper.refs[r]; return (x.label || r) + (x.firstAuthor || x.year ? " (" + [x.firstAuthor, x.year].filter(Boolean).join(" ") + ")" : ""); }).join(", "), sentence: c.sentence.slice(0, 160) }));
-  return { paper: App.paper.meta.title, counts: counts(), citations: out.slice(0, 120) };
+  const m = App.paper.meta || {};
+  const abs = m.abstract || ((App.paper.sections || []).find((s) => /abstract/i.test(s.name))?.sentences || []).join(" ");
+  return { paper: m.title, authors: (m.authors || []).slice(0, 3).join(", ") + ((m.authors || []).length > 3 ? " et al." : ""), year: m.year || "", abstract: String(abs || "").slice(0, 1500), counts: counts(), citations: out.slice(0, 120) };
 }
 
 // ---------- the measurement (numbers.json: eval/ci/score.mjs and eval/score.mjs) ----------
@@ -602,6 +615,8 @@ function wire() {
   document.addEventListener("click", (ev) => {
     const t = ev.target.closest("[data-ask], [data-batch], [data-case], .cite, .cell, .close, [data-open-agent], [data-close-agent]");
     if (!t) return;
+    // One run per click: a double click must not start two runs (two consent cards, twice the model calls).
+    if (t.matches("[data-ask], [data-case]")) { if (t.disabled) return; t.disabled = true; }
     if (t.matches("[data-case]")) return askCase(t.dataset.case);
     if (t.matches("[data-batch]")) return App.batch ? (App.batch.stop = true) : checkAll();
     if (t.matches("[data-ask]")) return ask(+t.dataset.n, t.dataset.rid);

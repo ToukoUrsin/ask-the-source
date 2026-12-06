@@ -170,3 +170,4 @@ body.failed .reader, body.failed .detail, body.failed .legend, body.failed .stri
 .top nav a{white-space:nowrap}
 @media (min-width:1200px) and (max-width:1750px){body.agent-open .top nav a{display:none}}
 @media (max-width:900px){.top nav .agent-btn{order:-1;margin-left:0}}
+@media (max-width:900px){.top nav{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);padding-right:28px}}

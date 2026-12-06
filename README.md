@@ -34,7 +34,7 @@ The agent design scores +0.05 F1 above the one-prompt baseline, but the 95% inte
 
 ```
 node eval/ci/run.mjs --split test --conds full2,agent3v1,agent3v3   # resumable; relay token in .relay-token
-node eval/ci/score.mjs --write         # merges the scores into numbers.json
+node eval/ci/score.mjs --write         # scores eval/ci/out/answers.jsonl (all 606 × 3 raw answers, in the repo) and merges into numbers.json
 node eval/ci/cases.mjs                 # writes site/data/cases.json (the cases on the first screen)
 ```
 
@@ -55,7 +55,7 @@ node scripts/build-site.mjs          # copies shared code and the runtime into s
 npx serve site                       # any static server
 ```
 
-On the live site the page pays for a small model through a rate-limited route (`deploy/default.conf.template`: 120 calls a minute per visitor, spread over several relay tokens under one spending cap), so a visitor needs no key. Run locally, set your own key in ⚙ AI model settings. The page opens with recorded runs made through the same pipeline; any of them can be re-run live.
+On the live site the page pays for a small model through the runtime's publisher-funded route option, rate-limited (`deploy/default.conf.template`: 120 calls a minute per visitor, spread over several relay tokens under one spending cap), so a visitor needs no key. Run locally, set your own key in ⚙ AI model settings. The page opens with recorded runs made through the same pipeline; any of them can be re-run live.
 
 ## Limits
 

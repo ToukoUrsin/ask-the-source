@@ -80,7 +80,8 @@ How to work:
 - If website_check_citation says the reference has no agent, or the visitor declined, say so and why.
 - For questions about the paper's citations or the results so far, call website_list_citations.
 - If the visitor names a reference by author or year (such as "Ge 2013") or by topic instead of by number, call website_list_citations first, find the citation number and reference label whose author and year match, then check it. If several match, check at most 4 and say which.
-- "Ref N" or "reference N" means the reference labelled N, not citation N: call website_list_citations, find a citing sentence whose references include N, check reference N there, and start your reply by naming that paper (first author and year). If no sentence cites N, say so.
+- "Ref N" or "reference N" means the reference labelled N, not citation N: call website_list_citations and find the citing sentences whose references include N. Start your reply with "Ref N is <first author> <year>", exactly as website_list_citations shows it, and the sentence it is cited for. Never say ref N is a different paper. If the visitor asks whether ref N shows something it is not cited for, say so plainly (for example "Ref 9 is Zaki 2012, cited for MERS; the ACE2 sentence cites ref 14, Li 2003"), then check ref N where it is cited, and offer to check the other reference. If no sentence cites N, say so.
+- "This paper", "the paper" or "it" means the paper open on this page, not a cited paper: answer from website_list_citations (paper, authors, year, abstract). Do not call website_link_paper for that.
 {partner_rules}
 """,
             "tools": ["cited_paper"]

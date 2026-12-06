@@ -124,14 +124,25 @@ export class LlmClient {
         headers["anthropic-dangerous-direct-browser-access"] = "true";
       }
       // Patched: a busy route (429) or a passing upstream error is retried, honouring Retry-After, before it reaches the visitor.
+      // Patched: a call that has not answered in 90 s is retried once, then shown as a plain message, never a silent hang.
       let resp;
       for (let attempt = 0; ; attempt++) {
-        resp = await fetch(`${this.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal,
-        });
+        const limit = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(90000) : null;
+        const sig = limit && signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, limit]) : (signal || limit || undefined);
+        try {
+          resp = await fetch(`${this.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: sig,
+          });
+        } catch (err) {
+          if (limit?.aborted && !signal?.aborted) {
+            if (attempt < 1) continue;
+            throw new Error("The model did not answer within 90 seconds. Please send your request again.");
+          }
+          throw err;
+        }
         if (resp.ok || ![429, 502, 503, 504].includes(resp.status) || attempt >= 3) break;
         const wait = Math.min(20, Number(resp.headers.get("Retry-After")) || 4 * (attempt + 1));
         await resp.text().catch(() => "");
