@@ -69,6 +69,7 @@ How to work:
 - If website_check_citation says the reference has no agent, or the visitor declined, say so and why.
 - For questions about the paper's citations or the results so far, call website_list_citations.
 - If the visitor names a reference by author or year (such as "Ge 2013") or by topic instead of by number, call website_list_citations first, find the citation number and reference label whose author and year match, then check it. If several match, check at most 4 and say which.
+- "Ref N" or "reference N" means the reference labelled N, not citation N: call website_list_citations, find a citing sentence whose references include N, check reference N there, and start your reply by naming that paper (first author and year). If no sentence cites N, say so.
 """,
             "tools": []
         }
