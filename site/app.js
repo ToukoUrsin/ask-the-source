@@ -505,6 +505,10 @@ export async function linkPaper({ citation, reference }) {
 // The checker agent's check: page code asks the paper's agent 3 times and sets the label (see checkPair).
 export async function checkCitation({ citation, reference }) {
   if (!App.paper) return { ok: false, reason: "No paper is open on the page yet." };
+  // At most 4 checks per request from the chat (code, not only the prompt): more is what "Check all" is for.
+  const now = Date.now(); App.agentChecks = (App.agentChecks || []).filter((t) => now - t < 120000);
+  if (App.agentChecks.length >= 4) return { ok: false, reason: "Four citations were just checked from the chat. For more, the visitor can press \"Check all\" under the headline." };
+  App.agentChecks.push(now);
   const c = App.paper.citations.find((x) => x.n === +citation);
   if (!c) return { ok: false, reason: "There is no citation " + citation + ". This paper has citations 1 to " + App.paper.citations.length + "." };
   const rid = findRef(c, reference);
@@ -621,6 +625,8 @@ function renderCases() {
 
 async function askCase(key) {
   const cs = App.cases?.find((c) => c.key === key); if (!cs || (App.caseRun.get(key) && !App.caseRun.get(key).error)) return;
+  if (Date.now() - (App.lastCaseAsk || 0) < 4000) return; // one run per click, even on a double click
+  App.lastCaseAsk = Date.now();
   App.caseRun.set(key, { done: 0, of: VOTES }); renderCases();
   try {
     const e = await openAgent();
@@ -639,11 +645,14 @@ async function askCase(key) {
     res.trust = await trustChecks(agent, res.quote, cs.cited.pmcid);
     if ((res.trust.independent === "bad" || res.trust.hash === "bad") && !flagged(res.label)) { res.label = "not_found"; res.reason = "the quote did not pass the independent check"; }
     App.caseLive.set(key, res); App.caseRun.delete(key);
+    try { localStorage.setItem("ats:cases:v1", JSON.stringify([...App.caseLive])); } catch { /* storage full or blocked */ }
   } catch (err) { App.caseRun.set(key, { done: 0, of: VOTES, error: err.message }); }
   renderCases();
 }
 
 async function loadCases() {
+  // Live re-runs of the cases survive a reload (this browser only).
+  try { for (const [k, v] of JSON.parse(localStorage.getItem("ats:cases:v1") || "[]")) App.caseLive.set(k, v); } catch { /* none */ }
   try { const d = await getJson("data/cases.json"); App.cases = d.cases; App.caseInfo = d; renderCases(); }
   catch { $("#pair").innerHTML = '<p class="muted">The cases could not be loaded.</p>'; }
 }
@@ -670,7 +679,7 @@ function wire() {
   $("#ms-form")?.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const v = $("#ms-text").value;
-    if (!v.trim()) { $("#ms-text").focus(); return; }
+    if (!v.trim()) { $("#ms-error").textContent = "Paste the manuscript text first: the body with numbered citations, then the numbered reference list."; $("#ms-error").hidden = false; $("#ms-text").focus(); return; }
     try { manuscriptXml(v); } catch (err) { $("#ms-error").textContent = err.message; $("#ms-error").hidden = false; return; }
     try { sessionStorage.setItem("ats:manuscript", v); } catch { /* storage blocked */ }
     location.search = "?manuscript=pasted";

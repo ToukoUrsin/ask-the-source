@@ -117,44 +117,6 @@
    }
   },
   {
-   "key": "PMC8136807/PMC8570417_1",
-   "group": "caught",
-   "gold": "NOT_SUBSTANTIATE",
-   "citing": {
-    "pmcid": "PMC8570417",
-    "title": "Crohn's and Colitis Canada's 2021 Impact of COVID-19 and Inflammatory Bowel Disease in Canada: Risk Factors and Medications",
-    "year": "2021",
-    "journal": "Journal of the Canadian Association of Gastroenterology",
-    "authors": "Targownik LE, Bernstein CN, Lakatos PL, Murthy SK, Benchimol EI, Bitton A, Huang JG, Kuenzig ME, Jones JL, Kaplan GG, Lee K, Mukhtar MS, Tandon P, Windsor JW, Panaccione R.",
-    "pmid": "34755038",
-    "doi": "10.1093/jcag/gwab032"
-   },
-   "cited": {
-    "pmcid": "PMC8136807",
-    "title": "Effect of IBD medications on COVID-19 outcomes: results from an international registry",
-    "year": "2021",
-    "journal": "Gut",
-    "authors": "Ungaro RC, Brenner EJ, Gearry RB, Kaplan GG, Kissous-Hunt M, Lewis JD, Ng SC, Rahier JF, Reinisch W, Steinwurz F, Underwood FE, Zhang X, Colombel JF, Kappelman MD.",
-    "pmid": "33082265",
-    "doi": "10.1136/gutjnl-2020-322539"
-   },
-   "claim": "As of the end of April 2021, the SECURE-IBD database has nearly 6000 cases, of whom 15% were hospitalized for severe COVID-19 ([this paper]).",
-   "before": "",
-   "multi": false,
-   "recorded": {
-    "label": "not_found",
-    "verdict": "does_not_say",
-    "quote": "“For the current analyses, we used SECURE-IBD data collected from inception (13 March 2020) to 9 June 2020.”",
-    "why": "The claim says the registry had nearly 6,000 cases and 15% hospitalized for severe COVID-19 by April 2021, but this paper analyzes 1,439 cases through June 2020 and reports 7.8% with severe COVID-19.",
-    "votes": [
-     "not_found",
-     "not_found",
-     "not_found"
-    ],
-    "code": "ddde421f0f91"
-   }
-  },
-  {
    "key": "PMC2848616/PMC4399516_2",
    "group": "caught",
    "gold": "CONTRADICT",

@@ -63,6 +63,8 @@ On the live site the page pays for a small model through the runtime's publisher
 - Paper agents are unofficial: generated from open-access texts, not run by the papers' authors.
 - It ties a single well-prompted model call on accuracy (above). Contradictions are the hardest: it flagged 5 of 12.
 - Orange ("not backed") is not proof of a wrong citation: 15.8% of correct citations get flagged.
+- Tables and figures are not in the agents' text, so a number that appears only in a table is missed (citation 9 in the example review is one).
+- A pasted manuscript needs numbered citations ([1], [2,3], [4-6]) and a numbered reference list; author-year citations are not read yet.
 - When a cited paper's full text is not open, the library agent reads its abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
 - Verdicts can change between runs: the model is sampled (temperature 1), which is why the page asks three times and shows the agreement.
 - The site's paid route runs gpt-6-luna. With your own key, you pick the model.

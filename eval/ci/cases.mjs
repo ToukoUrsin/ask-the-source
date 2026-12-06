@@ -8,11 +8,12 @@ const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..", ".
 const PICK = [
   // [key, group]
   ["PMC7328313/PMC8306334_1", "pair"], ["PMC7328313/PMC9514860_1", "pair"],
-  ["PMC6954302/PMC7520874_1", "caught"], ["PMC8136807/PMC8570417_1", "caught"], ["PMC2848616/PMC4399516_2", "caught"], ["PMC2811155/PMC2995166_4", "caught"],
+  ["PMC6954302/PMC7520874_1", "caught"], ["PMC2848616/PMC4399516_2", "caught"], ["PMC2811155/PMC2995166_4", "caught"],
   ["PMC7328313/PMC8162251_2", "missed"], ["PMC2811155/PMC2995477_1", "false_alarm"],
 ];
 const rows = new Map(fs.readFileSync(path.join(ROOT, "eval/ci/data/test.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((r) => [r.key, r]));
 const ans = fs.readFileSync(path.join(ROOT, "eval/ci/out/answers.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((a) => a.cond === "agent3v3");
+// PMC8136807/PMC8570417_1 (caught) is left out: the cited paper has no open full text in Europe PMC now, so a live re-run could read only its abstract.
 const last = new Map(ans.map((a) => [a.key, a]));
 const meta = new Map();
 async function info(id) {

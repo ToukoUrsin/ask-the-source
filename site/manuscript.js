@@ -73,9 +73,9 @@ export function manuscriptXml(text) {
   }
   body += "</sec>";
   const refXml = refs.map((r) => '<ref id="r' + r.label + '"><label>' + r.label + "</label><mixed-citation>" + esc(r.text) +
-    (r.text.match(/^([A-Z][A-Za-z'’-]+)[ ,]/) ? "<surname>" + esc(r.text.match(/^([A-Z][A-Za-z'’-]+)[ ,]/)[1]) + "</surname>" : "") +
-    (r.text.match(/\b(19|20)\d{2}\b/) ? "<year>" + r.text.match(/\b(19|20)\d{2}\b/)[0] + "</year>" : "") +
-    "<article-title>" + esc(titleGuess(r.text)) + "</article-title></mixed-citation></ref>").join("");
+    (r.text.match(/^([A-Z][A-Za-z'’-]+)[ ,]/) ? " <surname>" + esc(r.text.match(/^([A-Z][A-Za-z'’-]+)[ ,]/)[1]) + "</surname>" : "") +
+    (r.text.match(/\b(19|20)\d{2}\b/) ? " <year>" + r.text.match(/\b(19|20)\d{2}\b/)[0] + "</year>" : "") +
+    " <article-title>" + esc(titleGuess(r.text)) + "</article-title></mixed-citation></ref>").join("");
   const xml = "<article><front><article-meta><title-group><article-title>" + esc(title || "Your manuscript") + "</article-title></title-group></article-meta></front><body>" +
     body + "</body><back><ref-list>" + refXml + "</ref-list></back></article>";
   if (!nCites) throw new Error("No numbered citations like [1] or [2,3] were found in the text.");
