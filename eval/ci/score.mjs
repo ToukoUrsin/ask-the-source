@@ -38,6 +38,18 @@ const r3 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeo
 const out = { n: keys.length, positives: keys.filter((k) => POS.has(by[conds[0]].get(k).gold)).length, negatives: keys.filter((k) => NEG.has(by[conds[0]].get(k).gold)).length,
   code: lastV, conditions: Object.fromEntries(conds.map((c) => [c, { ...r3(stats(c, keys)), f1_ci95: ci(boot[c]) }])),
   f1_differences: Object.fromEntries(Object.entries(diffs).map(([k, v]) => [k, { mean: +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3), ci95: ci(v) }])) };
+// Extras: per-label catch rate, refusals, and (for voted conditions) how often the 3 answers agree on backed / not backed.
+const backedL = (l) => l === "supported" || l === "partial";
+for (const c of conds) {
+  const o = out.conditions[c]; const per = {};
+  for (const k of keys) { const r = by[c].get(k); (per[r.gold] ||= [0, 0]); per[r.gold][1]++; if (flag(r.label)) per[r.gold][0]++; }
+  o.flagged_by_label = Object.fromEntries(Object.entries(per).map(([g, [f, n]]) => [g, f + "/" + n]));
+  o.refused = keys.filter((k) => by[c].get(k).label === "error").length;
+  const voted = keys.map((k) => by[c].get(k).searches).filter((s) => Array.isArray(s) && s.length === 3 && s.every((x) => typeof x === "string" && !x.includes(" ")));
+  if (voted.length && c.endsWith("v3")) { const agree = voted.filter((s) => s.every((x) => backedL(x) === backedL(s[0]))).length; o.votes_agree = { agree, of: voted.length, rate: +(agree / voted.length).toFixed(3) }; }
+}
+out.test_set = "CITEINTEGRITY test split (Sarol et al., Bioinformatics 2024, PMC11231046, MIT): 606 real citation contexts, 20 cited open-access papers, expert labels";
+out.preregistered = "eval/ci/PREREGISTER.md (addendum frozen before the single test run)";
 console.log(JSON.stringify(out, null, 1));
 if (process.argv.includes("--write")) {
   const nf = path.join(ROOT, "numbers.json"); const n = JSON.parse(fs.readFileSync(nf, "utf8")); n.citeintegrity = out; fs.writeFileSync(nf, JSON.stringify(n, null, 2) + "\n");

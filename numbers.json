@@ -151,5 +151,152 @@
     }
   },
   "agent_quote_rejections": 0,
-  "agent_mean_searches": 2.4
+  "agent_mean_searches": 2.4,
+  "citeintegrity": {
+    "n": 606,
+    "positives": 91,
+    "negatives": 386,
+    "code": {
+      "full2": "ddde421f0f91",
+      "agent3v1": "ddde421f0f91",
+      "agent3v3": "ddde421f0f91"
+    },
+    "conditions": {
+      "full2": {
+        "tp": 67,
+        "fp": 65,
+        "fn": 24,
+        "tn": 321,
+        "precision": 0.508,
+        "recall": 0.736,
+        "f1": 0.601,
+        "false_alarm": 0.168,
+        "minor": 129,
+        "minor_flagged": 27,
+        "f1_ci95": [
+          0.542,
+          0.655
+        ],
+        "flagged_by_label": {
+          "ACCURATE": "63/370",
+          "NOT_SUBSTANTIATE": "14/29",
+          "OVERSIMPLIFY": "8/47",
+          "CONTRADICT": "8/12",
+          "ETIQUETTE": "17/73",
+          "IRRELEVANT": "45/50",
+          "MISQUOTE": "2/9",
+          "INDIRECT_NOT_REVIEW": "2/9",
+          "INDIRECT": "0/7"
+        },
+        "refused": 0
+      },
+      "agent3v1": {
+        "tp": 73,
+        "fp": 65,
+        "fn": 18,
+        "tn": 321,
+        "precision": 0.529,
+        "recall": 0.802,
+        "f1": 0.638,
+        "false_alarm": 0.168,
+        "minor": 129,
+        "minor_flagged": 30,
+        "f1_ci95": [
+          0.58,
+          0.716
+        ],
+        "flagged_by_label": {
+          "ACCURATE": "63/370",
+          "NOT_SUBSTANTIATE": "19/29",
+          "OVERSIMPLIFY": "4/47",
+          "CONTRADICT": "5/12",
+          "ETIQUETTE": "24/73",
+          "IRRELEVANT": "49/50",
+          "MISQUOTE": "2/9",
+          "INDIRECT_NOT_REVIEW": "2/9",
+          "INDIRECT": "0/7"
+        },
+        "refused": 1
+      },
+      "agent3v3": {
+        "tp": 73,
+        "fp": 61,
+        "fn": 18,
+        "tn": 325,
+        "precision": 0.545,
+        "recall": 0.802,
+        "f1": 0.649,
+        "false_alarm": 0.158,
+        "minor": 129,
+        "minor_flagged": 30,
+        "f1_ci95": [
+          0.582,
+          0.715
+        ],
+        "flagged_by_label": {
+          "ACCURATE": "59/370",
+          "NOT_SUBSTANTIATE": "19/29",
+          "OVERSIMPLIFY": "4/47",
+          "CONTRADICT": "5/12",
+          "ETIQUETTE": "23/73",
+          "IRRELEVANT": "49/50",
+          "MISQUOTE": "3/9",
+          "INDIRECT_NOT_REVIEW": "2/9",
+          "INDIRECT": "0/7"
+        },
+        "refused": 1,
+        "votes_agree": {
+          "agree": 550,
+          "of": 605,
+          "rate": 0.909
+        }
+      }
+    },
+    "f1_differences": {
+      "full2-agent3v1": {
+        "mean": -0.04,
+        "ci95": [
+          -0.1,
+          0.023
+        ]
+      },
+      "full2-agent3v3": {
+        "mean": -0.05,
+        "ci95": [
+          -0.103,
+          0.007
+        ]
+      },
+      "agent3v1-full2": {
+        "mean": 0.04,
+        "ci95": [
+          -0.023,
+          0.101
+        ]
+      },
+      "agent3v1-agent3v3": {
+        "mean": -0.01,
+        "ci95": [
+          -0.034,
+          0.017
+        ]
+      },
+      "agent3v3-full2": {
+        "mean": 0.05,
+        "ci95": [
+          -0.007,
+          0.103
+        ]
+      },
+      "agent3v3-agent3v1": {
+        "mean": 0.01,
+        "ci95": [
+          -0.016,
+          0.034
+        ]
+      }
+    },
+    "test_set": "CITEINTEGRITY test split (Sarol et al., Bioinformatics 2024, PMC11231046, MIT): 606 real citation contexts, 20 cited open-access papers, expert labels",
+    "preregistered": "eval/ci/PREREGISTER.md (addendum frozen before the single test run)"
+  }
 }
