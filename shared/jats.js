@@ -56,6 +56,10 @@ export function references(xml) {
     r.firstAuthor = strip(first(body, /<surname>([\s\S]*?)<\/surname>/));
     r.source = strip(first(body, /<source[^>]*>([\s\S]*?)<\/source>/));
     r.text = strip(body.replace(/<label>[\s\S]*?<\/label>/, ""));
+    // Some reference lists carry the ids only as text ("doi: 10.1136/...", "PMID: 11302887"): read them from there.
+    if (!r.doi) { const d = r.text.match(/\b10\.\d{4,9}\/[^\s"<>]+/); if (d) r.doi = d[0].replace(/[.)\],;]+$/, ""); }
+    if (!r.pmid) { const d = r.text.match(/\bPMID:?\s*(\d{6,9})\b/i); if (d) r.pmid = d[1]; }
+    if (!r.pmcid) { const d = r.text.match(/\bPMC\s?(\d{4,9})\b/); if (d) r.pmcid = "PMC" + d[1]; }
     refs[m[1]] = r;
   }
   return refs;

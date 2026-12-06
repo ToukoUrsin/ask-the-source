@@ -166,3 +166,7 @@ p.votes{display:flex;margin:0 0 8px}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 /* A paper that could not be opened: no empty reader or detail cards. */
 body.failed .reader, body.failed .detail, body.failed .legend, body.failed .strip, body.failed .run-note, body.failed .headline { display: none; }
+/* Header nav: never wrap a link over lines; with the agent panel open on a laptop, keep only the agent button; on a phone the agent button comes first. */
+.top nav a{white-space:nowrap}
+@media (min-width:1200px) and (max-width:1750px){body.agent-open .top nav a{display:none}}
+@media (max-width:900px){.top nav .agent-btn{order:-1;margin-left:0}}

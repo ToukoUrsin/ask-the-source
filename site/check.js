@@ -100,13 +100,26 @@ export async function askPaper(engine, { agent, request, label, srcText, onProgr
 /**
  * The trust checks a caller can run without trusting the paper agent's site:
  *  1. hash: the text.json the agent read has the SHA-256 the open index published for it;
- *  2. independent: the quote is also in Europe PMC's own copy of the paper, fetched by this page.
- * Returns {hash: "ok"|"bad"|"none", independent: "ok"|"bad"|"error"|"none", note}.
+ *  2. independent: the quote is also in Europe PMC's own copy of the paper, fetched by this page;
+ *  3. mirror: for a paper agent, how many of the sentences in its text are word for word in Europe PMC's copy,
+ *     so the agent's whole text is anchored to a source its site cannot rewrite.
+ * Returns {hash: "ok"|"bad"|"none", independent: "ok"|"bad"|"error"|"none", mirror?: {hit, of}}.
  */
 export async function trustChecks(agent, quote, paperId) {
   const out = { hash: "none", independent: "none" };
+  let mine = null;
   if (agent.kind === "paper" && agent.text) {
-    try { const t = await agentText(agent.text); out.hash = agent.sha256 ? (t.sha256 === agent.sha256 ? "ok" : "bad") : "none"; out.sha256 = t.sha256; } catch { out.hash = "error"; }
+    try { const t = await agentText(agent.text); mine = t.paper; out.hash = agent.sha256 ? (t.sha256 === agent.sha256 ? "ok" : "bad") : "none"; out.sha256 = t.sha256; } catch { out.hash = "error"; }
+  }
+  if (mine && paperId) {
+    try {
+      const p = await europePmcCopy(paperId);
+      if (p?.textKind === "full") {
+        const sents = (x) => (x.sections || []).flatMap((s) => s.sentences).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+        const theirs = new Set(sents(p)); const ours = sents(mine);
+        out.mirror = { hit: ours.filter((s) => theirs.has(s)).length, of: ours.length };
+      }
+    } catch { /* the quote check below reports a failed load */ }
   }
   if (quote && paperId) {
     try {

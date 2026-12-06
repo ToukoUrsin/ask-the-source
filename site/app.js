@@ -66,7 +66,10 @@ function restoreLive() {
   try {
     for (const [k, v] of JSON.parse(localStorage.getItem(storeKey()) || "[]")) {
       const r = App.paper.refs[k.slice(k.indexOf("|") + 1)];
-      if (r?.agent && v.target === targetOf(r)) App.results.set(k, v); // only if it asked the same paper
+      if (r?.agent && v.target === targetOf(r)) { // only if it asked the same paper
+        App.results.set(k, v);
+        if (v.trust && (v.trust.hash === "pending" || v.trust.independent === "pending")) setTimeout(() => verifyTrust(+k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)), 0);
+      }
     }
   } catch { /* ignore */ }
 }
@@ -104,6 +107,8 @@ async function loadLive(id) {
 
 function status(text) { const el = $("#load-status"); if (el) { el.textContent = text || ""; el.hidden = !text; } }
 
+const mirrorHtml = (t) => t?.mirror ? '<p class="qcheck' + (t.mirror.hit >= 0.9 * t.mirror.of ? " ok" : "") + '">' + (t.mirror.hit >= 0.9 * t.mirror.of ? "✓ " : "") + t.mirror.hit + " of " + t.mirror.of + " sentences of the agent's text are word for word in Europe PMC's own copy" + (t.mirror.hit >= 0.9 * t.mirror.of ? "." : ": its text differs from Europe PMC's current version.") + "</p>" : "";
+const sideWord = (label) => (label === "supported" || label === "partial" ? "say backed" : label === "unavailable" ? "could not check" : "say not backed");
 // ---------- status of a citing sentence ----------
 export function sentenceStatus(c) {
   const refs = c.refs.filter((r) => App.paper.refs[r]);
@@ -211,7 +216,7 @@ function refCard(c, rid) {
   } else if (res) {
     const where = res.basis === "abstract" ? "the paper's abstract (its full text is not open)" : r.agent.kind === "paper" ? "the paper agent's text" : "Europe PMC's text";
     if (res.votes?.length) h += '<p class="votes">' + res.votes.map((v) => '<i class="vote s-' + esc(v.label) + '" title="' + esc(LABELS[v.label]?.name || v.label) + '"></i>').join("") +
-      " <b>" + res.agree + " of " + res.of + "</b> answers agree" + (res.ms ? " · " + (res.ms / 1000).toFixed(1) + " s" : "") + "</p>";
+      " <b>" + res.agree + " of " + res.of + "</b> answers " + sideWord(res.label) + (res.ms ? " · " + (res.ms / 1000).toFixed(1) + " s" : "") + "</p>";
     if (res.quote) {
       h += '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" +
         '<p class="qcheck' + (res.quoteOk ? " ok" : " bad") + '">' + (res.quoteOk ? "✓ Quote found word for word in " + where + "." : "✗ Quote not found in " + where + ", so this answer does not count.") + "</p>";
@@ -220,6 +225,7 @@ function refCard(c, rid) {
     if (t) {
       if (t.hash === "ok") h += '<p class="qcheck ok">✓ The agent\'s text matches the SHA-256 the open index published for it.</p>';
       else if (t.hash === "bad") h += '<p class="qcheck bad">✗ The agent\'s text does not match the SHA-256 the open index published for it: the verdict does not count.</p>';
+      h += mirrorHtml(t);
       if (t.independent === "ok") h += '<p class="qcheck ok">✓ Quote also found in Europe PMC\'s own copy, fetched by this page' + (r.agent.kind === "paper" ? ", not by the agent's site" : "") + ".</p>";
       else if (t.independent === "bad") h += '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy: the verdict does not count.</p>';
       else if (t.independent === "pending" || t.hash === "pending") h += '<p class="qcheck">Checking the quote against Europe PMC\'s own copy…</p>';
@@ -311,7 +317,7 @@ export async function bootAgent() {
       return rec ? "always" : consent ? consent(info) : "allow";
     };
     const needsKey = !e.mockLLM && !e.publisherFundedLLM && (!e.byokKey || e.byokKey === "demo");
-    $("#agent-status").textContent = needsKey ? "Add your own AI provider key in ⚙ AI model settings below. It stays in this browser; checks run here, on your key." : "Ready. Click “Ask this paper live” on any citation, or type a request." + (e.publisherFundedLLM ? " This site pays for the model; add your own key in ⚙ to use yours." : "");
+    $("#agent-status").textContent = needsKey ? "Add your own AI provider key in ⚙ AI model settings below. It stays in this browser; checks run here, on your key." : "Ready. Click “Ask this paper live” on any citation (or “Ask the study's agent live” on a case), or type a request." + (e.publisherFundedLLM ? " This site pays for the model; add your own key in ⚙ to use yours." : "");
     return e;
   })();
   try { return await App.booting; } catch (err) { App.booting = null; $("#agent-status").textContent = "The checker agent could not load: " + err.message; throw err; }
@@ -430,6 +436,25 @@ function findRef(c, ref) {
   return c.refs.find((rid) => rid === want || App.paper.refs[rid]?.label === want) || null;
 }
 
+// The checker agent's own peer call: bind its cited_paper link slot to one reference's agent, so it can ask that agent itself.
+export async function linkPaper({ citation, reference }) {
+  if (!App.paper) return { ok: false, reason: "No paper is open on the page yet." };
+  const c = App.paper.citations.find((x) => x.n === +citation);
+  if (!c) return { ok: false, reason: "There is no citation " + citation + ". This paper has citations 1 to " + App.paper.citations.length + "." };
+  const rid = findRef(c, reference);
+  if (!rid) return { ok: false, reason: "Citation " + c.n + " cites " + c.refs.length + " references (" + c.refs.map((x) => App.paper.refs[x].label || x).join(", ") + "). Say which one." };
+  const r = App.paper.refs[rid];
+  if (!r.agent) return { ok: false, reason: "Reference " + (r.label || rid) + " has no PMCID, PMID or DOI, so no agent can be found for it." };
+  const url = r.agent.url3 || r.agent.url;
+  const e = App.engine || await bootAgent();
+  e.top.network.setLink("cited_paper", url);
+  e.runtimeAllowedPeers?.add(new URL(url).origin);
+  select(c.n, { scroll: false });
+  return { ok: true, citation: c.n, reference: r.label || rid, paper: r.title, first_author: r.firstAuthor || "", year: r.year || "", agent: shortUrl(url),
+    agent_kind: r.agent.kind === "paper" ? "the paper's own agent" : "the open-access library agent (reads Europe PMC)",
+    note: r.agent.kind === "library" ? "Start your question with: Paper " + r.agent.id + "." : "" };
+}
+
 // The checker agent's check: page code asks the paper's agent 3 times and sets the label (see checkPair).
 export async function checkCitation({ citation, reference }) {
   if (!App.paper) return { ok: false, reason: "No paper is open on the page yet." };
@@ -524,13 +549,13 @@ function caseCard(cs, { big = false } = {}) {
     '<p class="gold"><span class="k">Expert label</span> <b>' + esc(GOLD[cs.gold] || cs.gold) + "</b></p>" +
     '<div class="answer">' +
     '<p class="k">[this paper] = ' + '<a href="https://europepmc.org/article/PMC/' + esc(d.pmcid) + '">' + esc(d.title) + "</a>" + (d.year ? " (" + esc(d.year) + ")" : "") + "</p>" +
-    '<p class="verdict"><span class="chip s-' + esc(res.label) + '">' + esc(LABELS[res.label]?.name || res.label) + '</span> <span class="votes">' + vs.map((l) => '<i class="vote s-' + esc(l) + '" title="' + esc(LABELS[l]?.name || l) + '"></i>').join("") + " " + agree + " of " + (vs.length || 1) + " answers agree</span></p>" +
+    '<p class="verdict"><span class="chip s-' + esc(res.label) + '">' + esc(LABELS[res.label]?.name || res.label) + '</span> <span class="votes">' + vs.map((l) => '<i class="vote s-' + esc(l) + '" title="' + esc(LABELS[l]?.name || l) + '"></i>').join("") + " " + agree + " of " + (vs.length || 1) + " answers " + sideWord(res.label) + "</span></p>" +
     (res.quote ? '<blockquote class="quote">' + esc(res.quote) + "</blockquote>" : "") +
     (res.why ? '<p class="why"><span class="k">Agent</span> ' + esc(res.why) + "</p>" : "") +
-    (t ? (t.hash === "ok" ? '<p class="qcheck ok">✓ Agent\'s text matches its published SHA-256.</p>' : t.hash === "bad" ? '<p class="qcheck bad">✗ Agent\'s text does not match its published SHA-256.</p>' : "") +
+    (t ? (t.hash === "ok" ? '<p class="qcheck ok">✓ Agent\'s text matches its published SHA-256.</p>' : t.hash === "bad" ? '<p class="qcheck bad">✗ Agent\'s text does not match its published SHA-256.</p>' : "") + mirrorHtml(t) +
       (t.independent === "ok" ? '<p class="qcheck ok">✓ Quote found word for word in Europe PMC\'s own copy, fetched by this page.</p>' : t.independent === "bad" ? '<p class="qcheck bad">✗ Quote not in Europe PMC\'s own copy: it does not count.</p>' : "") : "") +
     "</div>" +
-    '<p class="prov">' + (live ? "Live just now · " + esc(shortUrl(live.agent)) + " · " + (live.ms / 1000).toFixed(1) + " s" : "Recorded in the pre-registered test run") + " · " + (right ? '<span class="right">matches the experts</span>' : '<span class="wrong">' + (MAJOR.has(cs.gold) ? "missed" : "false alarm") + "</span>") + "</p>" +
+    '<p class="prov">' + (live ? "Live just now · " + esc(shortUrl(live.agent)) + " · " + (live.ms / 1000).toFixed(1) + " s" : "Recorded in the pre-registered test run") + " · " + (right ? '<span class="right">matches the experts: both say ' + (flagged(res.label) ? "not backed" : "backed") + "</span>" : '<span class="wrong">' + (MAJOR.has(cs.gold) ? "missed" : "false alarm") + "</span>") + "</p>" +
     (run ? '<p class="running" role="status"><span class="spin" aria-hidden="true"></span>Asking the study\'s agent: ' + run.done + " of " + run.of + " answers in…</p>" : "") +
     (run?.error ? '<p class="qcheck bad">' + esc(run.error) + "</p>" : "") +
     '<button class="ask" data-case="' + esc(cs.key) + '"' + (run && !run.error ? " disabled" : "") + ">" + (run && !run.error ? "Asking…" : live ? "Ask it again, live" : "Ask the study's agent live") + "</button>" +

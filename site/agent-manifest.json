@@ -31,7 +31,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Page code asks the paper agents in allowed_peers (each cited paper's own agent, or the library agent) through the runtime after the visitor agrees on a consent card, 3 answers per check. It links only agents that the open index names for a cited paper."
+    "note": "Page code asks the paper agents in allowed_peers (each cited paper's own agent, or the library agent) through the runtime after the visitor agrees on a consent card, 3 answers per check. The checker agent can also ask one itself: website_link_paper binds its cited_paper link slot to the agent the open index names for that reference. It links only agents that the open index names for a cited paper."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -75,7 +75,8 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "check_citation",
-      "list_citations"
+      "list_citations",
+      "link_paper"
     ]
   }
 }

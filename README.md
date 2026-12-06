@@ -6,6 +6,7 @@ Two published papers cite the same asthma study for opposite claims: one says AC
 
 - Live: https://hk-cognizant-agenticweb.fly.dev
 - Paper agents (a second, separate site): https://ask-the-source-papers.netlify.app/
+- Code (MIT): https://github.com/ToukoUrsin/ask-the-source
 
 Built by Touko Ursin with AI agents (Claude).
 
@@ -16,8 +17,8 @@ Both sites follow the [agentic web](https://github.com/cognizant-ai-labs/agentic
 1. **Each cited paper has its own agent site** (`kit/agentify-paper.mjs`). It has a manifest, a network, the paper's open-access text from Europe PMC, and an action bridge so other origins can call `read_paper`. The agent reads its own paper and nothing else. Papers without their own site are answered by a library agent that reads Europe PMC live: the full text when it is open, otherwise the abstract.
 2. **The checker** (`site/`) finds the paper's agent in the public index (`index.json`) by PMCID, PMID or DOI, shows a consent card naming the other site, and asks it **three times in parallel**. Each request has the citing sentence with the cited spot marked `[this paper]`, the sentence before it, and a note when several works are cited together (`shared/prompts.js`).
 3. **Code sets the colour** (`site/check.js`). Each answer is `VERDICT / QUOTE / WHY`. An answer whose quote is not in the paper's text does not count, and the majority of the counted answers decides. The page shows how many agree.
-4. **Nothing rests on trusting the paper agent's site.** The index publishes the SHA-256 of each agent's text. The page hashes the text it read and compares. Then it fetches Europe PMC's own copy of the paper and finds the quote there too. If either check fails, the answer is downgraded and the page says why.
-5. **The checker's own agent** (`source_checker.hocon`) has two website actions, `check_citation` and `list_citations`, so you can ask it in plain words ("Check citation 9").
+4. **Nothing rests on trusting the paper agent's site.** The index publishes the SHA-256 of each agent's text, and the page hashes the text it read and compares. A hash from the same host only proves the site agrees with itself, so the page also fetches Europe PMC's own copy of the paper: it finds the quote there, and counts how many of the agent's sentences are word for word in Europe PMC's copy (for example "253 of 253"). If a check fails, the answer is downgraded and the page says why.
+5. **The checker's own agent** (`source_checker.hocon`) has three website actions, `check_citation`, `list_citations` and `link_paper`, so you can ask it in plain words ("Check citation 9"). For any other question about a cited paper ("ask the paper behind citation 9 what difference it reports"), `link_paper` binds the network's `cited_paper` link slot to that paper's agent and the checker agent asks it itself, agent to agent, after the consent card. No colour is set from those answers.
 
 ## Measured on 606 real citations labelled by experts
 

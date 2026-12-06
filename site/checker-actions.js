@@ -1,5 +1,5 @@
 // The site actions the checker agent calls as website_* tools. Each wraps a function the page itself uses.
-import { checkCitation, listCitations } from "./app.js";
+import { checkCitation, listCitations, linkPaper } from "./app.js";
 
 export function registerActions(actions) {
   actions.register({
@@ -11,6 +11,16 @@ export function registerActions(actions) {
       citation: { type: "integer", minimum: 1, maximum: 2000, description: "The citation number on the page." },
       reference: { type: "string", maxLength: 80, description: "The reference label, such as 12, as the visitor or the page gives it. Leave out when the sentence cites one paper." } } },
     execute: checkCitation,
+  });
+  actions.register({
+    name: "link_paper",
+    description: "Bind the cited_paper slot to the agent of one reference of one citing sentence (the paper's own agent, or the library agent), so you can ask it a question yourself. Returns which paper and agent it is. Changes nothing on the page.",
+    effect: "read",
+    availability: "local-only",
+    inputSchema: { type: "object", additionalProperties: false, required: ["citation"], properties: {
+      citation: { type: "integer", minimum: 1, maximum: 2000, description: "The citation number on the page." },
+      reference: { type: "string", maxLength: 80, description: "The reference label, such as 12. Leave out when the sentence cites one paper." } } },
+    execute: linkPaper,
   });
   actions.register({
     name: "list_citations",
