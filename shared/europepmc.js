@@ -3,13 +3,18 @@ import { paperText, sentences, decode } from "./jats.js";
 
 const API = "https://www.ebi.ac.uk/europepmc/webservices/rest/";
 
+const titleQuery = (w) => "TITLE:(" + w.map((x) => '"' + x + '"').join(" AND ") + ") AND (SRC:MED OR SRC:PMC)";
+
 /** Turn what a person pastes (a PMCID, PMID, DOI or a link with one) into a search query. */
 export function queryFor(input) {
   const s = String(input || "").trim();
   let m;
-  if ((m = s.match(/\bPMC\d{4,9}\b/i))) return { kind: "pmcid", id: m[0].toUpperCase(), q: "PMCID:" + m[0].toUpperCase() };
+  if ((m = s.match(/\bPMC\s*[:#-]?\s*(\d{4,9})\b/i))) return { kind: "pmcid", id: "PMC" + m[1], q: "PMCID:PMC" + m[1] };
   if ((m = s.match(/\b10\.\d{4,9}\/[^\s"<>]+/))) { const doi = m[0].replace(/[.)\],;]+$/, ""); return { kind: "doi", id: doi, q: 'DOI:"' + doi + '"' }; }
   if ((m = s.match(/(?:pubmed[^0-9]*)?\b(\d{6,9})\b/i))) return { kind: "pmid", id: m[1], q: "EXT_ID:" + m[1] + " AND SRC:MED" };
+  // Three or more words and no id: read it as a title, and search Europe PMC for it (best match first).
+  const words = s.replace(/["“”]/g, " ").replace(/[^\p{L}\p{N}\s-]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 3 && s.length <= 300) return { kind: "title", id: s, words: words.slice(0, 30), q: titleQuery(words.slice(0, 30)) };
   return null;
 }
 
@@ -36,14 +41,21 @@ async function getJson(url, signal) {
 export async function lookup(input, { signal } = {}) {
   const q = queryFor(input);
   if (!q) return null;
-  const j = await getJson(API + "search?format=json&resultType=core&pageSize=1&query=" + encodeURIComponent(q.q), signal);
-  const r = j.resultList?.result?.[0];
+  // For a title, look at the first 5 matches and take the most cited one that is not a correction notice.
+  const find = async (query) => {
+    const list = (await getJson(API + "search?format=json&resultType=core&pageSize=" + (q.kind === "title" ? 5 : 1) + "&query=" + encodeURIComponent(query), signal)).resultList?.result || [];
+    const ok = list.filter((x) => !/^(correction|erratum|retraction|corrigendum)\b/i.test(String(x.title || "")));
+    return (ok.length ? ok : list).sort((a, b) => (+b.citedByCount || 0) - (+a.citedByCount || 0))[0];
+  };
+  let r = await find(q.q);
+  // A typed title often ends or starts with an author name: then try it without the last word, then without the first.
+  if (!r && q.kind === "title" && q.words.length >= 4) r = (await find(titleQuery(q.words.slice(0, -1)))) || (await find(titleQuery(q.words.slice(1))));
   if (!r) return null;
   return {
     pmcid: r.pmcid || "", pmid: r.pmid || "", doi: r.doi || "",
     title: decode(String(r.title || "").replace(/<[^>]+>/g, "")).replace(/\.$/, ""),
     authors: r.authorString || "", journal: r.journalInfo?.journal?.title || r.bookOrReportDetails?.publisher || "",
-    year: r.pubYear || "", license: r.license || "", openAccess: r.isOpenAccess === "Y" && !!r.pmcid,
+    year: r.pubYear || "", license: r.license || "", source: r.source || "", matchedBy: q.kind, openAccess: r.isOpenAccess === "Y" && !!r.pmcid,
     abstract: decode(String(r.abstractText || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(),
   };
 }

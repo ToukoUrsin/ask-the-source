@@ -123,12 +123,24 @@ export class LlmClient {
       if (hostOf(this.baseUrl) === "api.anthropic.com") {
         headers["anthropic-dangerous-direct-browser-access"] = "true";
       }
-      const resp = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal,
-      });
+      // Patched: a busy route (429) or a passing upstream error is retried, honouring Retry-After, before it reaches the visitor.
+      let resp;
+      for (let attempt = 0; ; attempt++) {
+        resp = await fetch(`${this.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal,
+        });
+        if (resp.ok || ![429, 502, 503, 504].includes(resp.status) || attempt >= 3) break;
+        const wait = Math.min(20, Number(resp.headers.get("Retry-After")) || 4 * (attempt + 1));
+        await resp.text().catch(() => "");
+        await new Promise((ok, no) => { const t = setTimeout(ok, wait * 1000); signal?.addEventListener?.("abort", () => { clearTimeout(t); no(signal.reason); }, { once: true }); });
+      }
+      if (!resp.ok && resp.status === 429) {
+        await resp.text().catch(() => "");
+        throw new Error(this.publisherFunded ? "The site's model is busy right now (rate limit). Wait a minute and try again, or add your own key in ⚙ AI model settings." : "Your model provider is rate-limiting this key (HTTP 429). Wait a minute and try again.");
+      }
       if (!resp.ok) {
         const txt = await resp.text().catch(() => "");
         // A publisher-funded router's plain-text refusal (its free allowance is used

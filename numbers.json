@@ -298,5 +298,22 @@
     },
     "test_set": "CITEINTEGRITY test split (Sarol et al., Bioinformatics 2024, PMC11231046, MIT): 606 real citation contexts, 20 cited open-access papers, expert labels",
     "preregistered": "eval/ci/PREREGISTER.md (addendum frozen before the single test run)"
+  },
+  "recorded_run": {
+    "what": "Check all on the example review (site/data/recorded.json), real page pipeline, 3 answers per reference",
+    "date": "2026-12-06",
+    "model": "gpt-6-luna",
+    "references": 117,
+    "seconds": 520,
+    "parallel_checks": 4,
+    "labels": {
+      "partial": 36,
+      "supported": 58,
+      "not_found": 7,
+      "unavailable": 16
+    },
+    "checkable": 101,
+    "all_three_agree": 83,
+    "source": "recorded.json results; seconds = lastBatch.ms"
   }
 }

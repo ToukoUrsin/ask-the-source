@@ -64,7 +64,8 @@ On the live site the page pays for a small model through a rate-limited route (`
 - When a cited paper's full text is not open, the library agent reads its abstract. Not finding the claim in an abstract is shown as "Can't check", never orange.
 - Verdicts can change between runs: the model is sampled (temperature 1), which is why the page asks three times and shows the agreement.
 - The site's paid route runs gpt-6-luna. With your own key, you pick the model.
-- Runtime patches (in `vendor/agentify-website/runtime`): the LangChain runner takes `temperature` from the network's `llm_config` (it was fixed at 0), and the agents panel shows the address of the paper agent asked last when several share one host.
+- Runtime patches (in `vendor/agentify-website/runtime`): the LangChain runner takes `temperature` from the network's `llm_config` (it was fixed at 0), the agents panel shows the address of the paper agent asked last when several share one host, action data may be up to 512 KB (was 64 KB) so a long paper's agent can return its whole text, and a busy model route (429) is retried before the visitor sees a plain message.
+- Opening another paper needs open-access full text in PubMed Central. Preprints are refused with a reason. A typed title opens Europe PMC's best match, labelled as such.
 
 ## Data and licences
 

@@ -4,7 +4,7 @@ import { citingPaper, agentFor } from "./lib/citing.js";
 import { parseAnswer, decide, verifyQuote } from "./lib/textmatch.js";
 import { citationRequest } from "./lib/prompts.js";
 import { askPaper, trustChecks, agentText, europePmcCopy, VOTES } from "./check.js";
-import { lookup, fullTextXML, readPaper, sourceUrl, referenceIds } from "./lib/europepmc.js";
+import { lookup, fullTextXML, readPaper, sourceUrl, referenceIds, queryFor } from "./lib/europepmc.js";
 import { plain } from "./lib/jats.js";
 import { AGENTS_BASE, AGENTS_INDEX } from "./config.js";
 
@@ -76,8 +76,10 @@ async function loadLive(id) {
   App.live = true; App.liveId = id.trim().toLowerCase();
   status("Looking the paper up in Europe PMC…");
   const info = await lookup(id);
-  if (!info) throw new Error("Europe PMC does not know " + id + ".");
+  if (!info) throw new Error(queryFor(id)?.kind === "title" ? "Europe PMC found no paper with that title." : queryFor(id) ? "Europe PMC does not know " + id + "." : "That is not a PMCID, PMID, DOI or paper title.");
   if (info.pmcid) App.liveId = info.pmcid.toLowerCase();
+  App.byTitle = info.matchedBy === "title";
+  if (info.source === "PPR" && !info.openAccess) throw new Error("“" + info.title + "” is a preprint. This site reads citations from published open-access full text in PubMed Central, which this preprint does not have. Open the published version if there is one.");
   if (!info.openAccess) throw new Error("“" + info.title + "” has no open-access full text in Europe PMC, so its citations cannot be read here.");
   status("Reading its full text and references…");
   const [xml, index] = await Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]);
@@ -445,7 +447,7 @@ export async function checkCitation({ citation, reference }) {
 }
 
 export function listCitations() {
-  const out = App.paper.citations.map((c) => ({ citation: c.n, section: c.section, status: LABELS[sentenceStatus(c)].name, references: c.refs.map((r) => App.paper.refs[r].label || r).join(", "), sentence: c.sentence.slice(0, 160) }));
+  const out = App.paper.citations.map((c) => ({ citation: c.n, section: c.section, status: LABELS[sentenceStatus(c)].name, references: c.refs.map((r) => { const x = App.paper.refs[r]; return (x.label || r) + (x.firstAuthor || x.year ? " (" + [x.firstAuthor, x.year].filter(Boolean).join(" ") + ")" : ""); }).join(", "), sentence: c.sentence.slice(0, 160) }));
   return { paper: App.paper.meta.title, counts: counts(), citations: out.slice(0, 120) };
 }
 
@@ -602,12 +604,13 @@ async function start() {
   if (id) $("#paper-kind").textContent = "Opening a paper from Europe PMC…";
   try {
     if (id) await loadLive(id); else await loadPrepared();
+    if (App.byTitle) $("#paper p").textContent += " Found by title search (best match): check it is the paper you meant.";
     status("");
     renderAll();
     document.body.classList.add("ready");
     renderProof();
   } catch (err) {
-    status(err.message + " Try another PMCID, PMID or DOI.");
+    status(err.message + " Try another PMCID, PMID, DOI or title.");
     $("#paper-title").textContent = "Couldn't open that paper";
     $("#paper-kind").innerHTML = '<a href="./">Go back to the example review</a>';
     document.body.classList.add("ready", "failed");

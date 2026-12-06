@@ -68,6 +68,7 @@ How to work:
 - Then tell the visitor the label, the reason and how many of the 3 answers agree, in one or two sentences, with the quote if there is one. Never decide, soften or change a label yourself.
 - If website_check_citation says the reference has no agent, or the visitor declined, say so and why.
 - For questions about the paper's citations or the results so far, call website_list_citations.
+- If the visitor names a reference by author or year (such as "Ge 2013") or by topic instead of by number, call website_list_citations first, find the citation number and reference label whose author and year match, then check it. If several match, check at most 4 and say which.
 """,
             "tools": []
         }

@@ -4,7 +4,8 @@ export const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const badKeys = new Set(["__proto__", "prototype", "constructor"]);
 export function cloneData(value) {
   const text = JSON.stringify(value);
-  if (!text || text.length > 65536) throw new Error("Action data exceeds 64 KB.");
+  // Patched: 512 KB, so a paper agent's read_paper can return a long paper's whole open text (the longest here is about 90 KB).
+  if (!text || text.length > 524288) throw new Error("Action data exceeds 512 KB.");
   return JSON.parse(text, (key, v) => {
     if (badKeys.has(key)) throw new Error("Unsafe object key.");
     return v;

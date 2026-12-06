@@ -164,3 +164,5 @@ p.votes{display:flex;margin:0 0 8px}
 .earlier{margin-top:28px;font-size:14px}.earlier summary{font-size:15px}
 @media (max-width:900px){.pair{grid-template-columns:1fr}.wall{grid-template-columns:1fr}.ptable{font-size:13px}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* A paper that could not be opened: no empty reader or detail cards. */
+body.failed .reader, body.failed .detail, body.failed .legend, body.failed .strip, body.failed .run-note, body.failed .headline { display: none; }
