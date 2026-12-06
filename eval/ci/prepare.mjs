@@ -1,11 +1,12 @@
 // Build the CITEINTEGRITY test set in the shape our pipeline uses.
 // Source: Sarol et al., "Assessing citation integrity in biomedical publications: corpus annotation and NLP models",
 // Bioinformatics 2024 (PMC11231046), data from github.com/ScienceNLP-Lab/Citation-Integrity (MIT licence), Data/annotations.zip.
-// Usage: node eval/ci/prepare.mjs <annotations/Test dir>   -> eval/ci/data/test.jsonl, eval/ci/data/papers/<PMCID>.json
+// Usage: node eval/ci/prepare.mjs <annotations/Test dir> [split name, default test]   -> eval/ci/data/<split>.jsonl, eval/ci/data/papers/<PMCID>.json
 import fs from "node:fs";
 import path from "node:path";
 
 const DIR = process.argv[2];
+const SPLIT = process.argv[3] || "test";
 const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), "data");
 fs.mkdirSync(path.join(OUT, "papers"), { recursive: true });
 
@@ -39,6 +40,6 @@ for (const d of fs.readdirSync(path.join(DIR, "citations")).sort()) {
     rows.push({ key: cited + "/" + f.replace(/\.json$/, ""), cited, citing: f.replace(/_\d+\.json$/, ""), context: ctx, before, multi: /<\|multi_cit\|>/.test(ctx), marker: j.marker_span?.text || "", label: j.label });
   }
 }
-fs.writeFileSync(path.join(OUT, "test.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+fs.writeFileSync(path.join(OUT, SPLIT + ".jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
 const by = {}; for (const r of rows) by[r.label] = (by[r.label] || 0) + 1;
 console.log(rows.length, "contexts", JSON.stringify(by));

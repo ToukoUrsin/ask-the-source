@@ -50,7 +50,8 @@ export function parseAnswer(text) {
   const quote = (t.match(/QUOTE\s*:\s*([\s\S]*?)(?:\n\s*WHY\s*:|$)/i) || [])[1] || "";
   const why = (t.match(/WHY\s*:\s*([\s\S]*)$/i) || [])[1] || "";
   const vv = v.toLowerCase().replace(/\s+/g, "_");
-  const verdict = vv.startsWith("support") ? "supports"
+  const verdict = vv.startsWith("backs_loose") ? "partly" : vv.startsWith("backs") ? "supports" : vv.startsWith("does_not_back") ? "does_not_say"
+    : vv.startsWith("support") ? "supports"
     : vv.startsWith("part") ? "partly"
     : vv.startsWith("contradict") ? "contradicts"
     : vv.startsWith("does_not") || vv.startsWith("not") ? "does_not_say" : "";

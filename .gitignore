@@ -10,3 +10,4 @@ _site/
 .env
 .relay-token
 eval/ci/out/
+.relay-token*
