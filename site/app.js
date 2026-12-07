@@ -86,7 +86,16 @@ async function loadLive(id) {
   if (info.source === "PPR" && !info.openAccess) throw new Error("“" + info.title + "” is a preprint. This site reads citations from published open-access full text in PubMed Central, which this preprint does not have. Open the published version if there is one.");
   if (!info.openAccess) throw new Error("“" + info.title + "” has no open-access full text in Europe PMC, so its citations cannot be read here.");
   status("Reading its full text and references…");
-  const [xml, index] = await Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]);
+  // Europe PMC can be slow: say so while waiting, and stop with a clear message instead of waiting forever.
+  const t0 = Date.now(); let tick;
+  const slow = new Promise((_, no) => { tick = setInterval(() => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 150) { clearInterval(tick); no(new Error("Europe PMC did not send this paper's full text within 2.5 minutes. It is slow right now: open the paper again in a minute.")); }
+    else if (s >= 15) status("Reading its full text and references… Europe PMC is slow right now (" + s + " s). Still waiting.");
+  }, 1000); });
+  let xml, index;
+  try { [xml, index] = await Promise.race([Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]), slow]); }
+  finally { clearInterval(tick); }
   App.paper = citingPaper(xml, index);
   // References with no PMCID, PMID or DOI in the paper's own list: take the PMID Europe PMC matched for the same position.
   const missing = Object.values(App.paper.refs).filter((r) => !r.agent);
@@ -727,7 +736,8 @@ async function start() {
     document.body.classList.add("ready");
     renderProof();
   } catch (err) {
-    status(err.message + " Try another PMCID, PMID, DOI or title.");
+    const net = err.name === "TypeError" || err.name === "TimeoutError" || /failed to fetch|network|timed? ?out/i.test(err.message);
+    status(net ? "Europe PMC did not answer just now (it is slow or unreachable). Open the paper again in a minute." : /slow right now/.test(err.message) ? err.message : err.message + " Try another PMCID, PMID, DOI or title.");
     $("#paper-title").textContent = "Couldn't open that paper";
     $("#paper-kind").innerHTML = '<a href="./">Go back to the example review</a>';
     document.body.classList.add("ready", "failed");
