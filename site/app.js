@@ -96,7 +96,7 @@ async function loadLive(id) {
   let xml, index;
   try { [xml, index] = await Promise.race([Promise.all([fullTextXML(info.pmcid), getJson(AGENTS_INDEX).catch(() => ({ papers: {}, library: AGENTS_BASE + "library/oa_library" }))]), slow]); }
   finally { clearInterval(tick); }
-  App.paper = citingPaper(xml, index);
+  App.paper = citingPaper(xml, index); App.index = index;
   // References with no PMCID, PMID or DOI in the paper's own list: take the PMID Europe PMC matched for the same position.
   const missing = Object.values(App.paper.refs).filter((r) => !r.agent);
   if (missing.length && info.pmid) {
@@ -147,6 +147,25 @@ async function loadManuscript(which) {
   App.msFound = { found, of: refs.length };
   App.selected = App.paper.citations[0].n;
   findPrev(); restoreLive();
+}
+
+// References a published paper lists with no ID at all: find them in Europe PMC by title after the page is shown, as for drafts.
+async function fillMissing() {
+  const words = (s) => new Set(String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3));
+  const close = (a, b) => { const A = words(a), B = words(b); if (A.size < 3 || B.size < 3) return false; let hit = 0; for (const w of A) if (B.has(w)) hit++; return hit / Math.min(A.size, B.size) >= 0.8; };
+  const todo = Object.values(App.paper.refs).filter((r) => !r.agent && (r.doi || words(r.title).size >= 3)).slice(0, 40);
+  if (!todo.length) return;
+  const paper = App.paper; let found = 0;
+  const one = async (r) => {
+    try {
+      const info = await lookup(r.doi || r.title);
+      if (App.paper !== paper || !info || !(r.doi || close(r.title, info.title))) return;
+      Object.assign(r, { pmcid: info.pmcid || r.pmcid, pmid: info.pmid || r.pmid, doi: info.doi || r.doi, title: info.title || r.title, idFrom: r.doi ? "its DOI" : "a title search in Europe PMC" });
+      r.agent = agentFor(r, App.index); if (r.agent) found++;
+    } catch { /* stays can't check */ }
+  };
+  const queue = [...todo]; await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length) await one(queue.shift()); }));
+  if (found && App.paper === paper) { renderHead(); renderStrip(); renderReader(); renderDetail(); }
 }
 
 function status(text) { const el = $("#load-status"); if (el) { el.textContent = text || ""; el.hidden = !text; } }
@@ -735,6 +754,7 @@ async function start() {
     renderAll();
     document.body.classList.add("ready");
     renderProof();
+    if (App.live && !App.manuscript && App.index) fillMissing();
   } catch (err) {
     const net = err.name === "TypeError" || err.name === "TimeoutError" || /failed to fetch|network|timed? ?out/i.test(err.message);
     status(net ? "Europe PMC did not answer just now (it is slow or unreachable). Open the paper again in a minute." : /slow right now/.test(err.message) ? err.message : err.message + " Try another PMCID, PMID, DOI or title.");
